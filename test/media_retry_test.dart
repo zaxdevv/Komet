@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:komet/backend/modules/messages.dart';
+import 'package:komet/backend/modules/upload_service.dart';
+import 'package:komet/core/cache/message_session_cache.dart';
 import 'package:komet/frontend/screens/chats/chat/chat_controller.dart';
 import 'package:komet/frontend/screens/chats/chat/chat_media_send_controller.dart';
 import 'package:komet/frontend/screens/chats/chat/upload_status.dart';
@@ -43,6 +45,75 @@ void main() {
     markHasScheduled: () {},
     takeReply: () => null,
   );
+
+  tearDown(() {
+    chat.messages = [];
+    MessageSessionCache.clearAll();
+  });
+
+  final pending = _failed([
+    const AudioAttachment(localPath: '/tmp/test.ogg'),
+  ], status: 'sending');
+  final delivered = CachedMessage(
+    id: 'synthetic-server-id',
+    accountId: _me,
+    chatId: _chatId,
+    senderId: _me,
+    time: 100,
+    status: 'sent',
+    attachments: const [AudioAttachment(audioId: 7)],
+  );
+  UploadJobDone confirmation(int accountId) => UploadJobDone(
+    accountId: accountId,
+    chatId: _chatId,
+    tempId: pending.id,
+    kind: UploadKind.voice,
+    scheduled: false,
+    message: delivered,
+  );
+
+  test('confirmation for the same chat in another account is ignored', () {
+    chat.messages = [pending];
+    media.onUploadEvent(confirmation(_me + 1));
+    expect(chat.messages.single, same(pending));
+    media.onUploadEvent(confirmation(_me));
+    expect(chat.messages.single, same(delivered));
+  });
+
+  test(
+    'a server push before confirmation leaves one message in chat and cache',
+    () {
+      for (final items in [
+        [pending, delivered],
+        [delivered, pending],
+      ]) {
+        chat.messages = List.of(items);
+        MessageSessionCache.save(_me, _chatId, items, reachedStart: true);
+        final previous = MessageSessionCache.get(_me, _chatId)!;
+        media.onUploadEvent(confirmation(_me));
+        media.onUploadEvent(confirmation(_me));
+        MessageSessionCache.replace(_me, _chatId, pending.id, (_) => delivered);
+        expect(chat.messages.single, same(delivered));
+        expect(chat.indexOfId(delivered.id), 0);
+        expect(chat.containsId(pending.id), isFalse);
+        expect(previous.messages, hasLength(2));
+        expect(
+          MessageSessionCache.get(_me, _chatId)!.messages.single,
+          same(delivered),
+        );
+      }
+    },
+  );
+
+  test('the previous account cannot retry an upload in the current chat', () {
+    final failed = _failed([const AudioAttachment(localPath: '/tmp/test.ogg')]);
+    chat.myId = _me + 1;
+    try {
+      expect(media.canRetry(failed), isFalse);
+    } finally {
+      chat.myId = _me;
+    }
+  });
 
   test('media with its source on the device can be sent again', () {
     expect(

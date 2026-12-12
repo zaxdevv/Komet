@@ -32,12 +32,14 @@ typedef UploadedPhoto = ({File file, String token, bool temporary});
 // #***! события очереди наружу
 sealed class UploadJobEvent {
   const UploadJobEvent({
+    required this.accountId,
     required this.chatId,
     required this.tempId,
     required this.kind,
     required this.scheduled,
   });
 
+  final int accountId;
   final int chatId;
   final String tempId;
   final UploadKind kind;
@@ -46,6 +48,7 @@ sealed class UploadJobEvent {
 
 class UploadJobDone extends UploadJobEvent {
   const UploadJobDone({
+    required super.accountId,
     required super.chatId,
     required super.tempId,
     required super.kind,
@@ -64,6 +67,7 @@ class UploadJobDone extends UploadJobEvent {
 
 class UploadJobUpdated extends UploadJobEvent {
   const UploadJobUpdated({
+    required super.accountId,
     required super.chatId,
     required super.tempId,
     required super.kind,
@@ -76,6 +80,7 @@ class UploadJobUpdated extends UploadJobEvent {
 
 class UploadJobFailed extends UploadJobEvent {
   const UploadJobFailed({
+    required super.accountId,
     required super.chatId,
     required super.tempId,
     required super.kind,
@@ -89,6 +94,7 @@ class UploadJobFailed extends UploadJobEvent {
 // #***! ошибка загрузки с кодом причины
 class UploadJobCancelled extends UploadJobEvent {
   const UploadJobCancelled({
+    required super.accountId,
     required super.chatId,
     required super.tempId,
     required super.kind,
@@ -311,8 +317,7 @@ class UploadService {
       StreamController<UploadJobEvent>.broadcast();
 
   final Map<String, UploadJob> _jobs = {};
-  final Map<String, CachedMessage> _completed = {};
-  final Set<String> _failed = {};
+  final Map<(int, int, String), CachedMessage?> _history = {};
 
   int _tempIdCounter = 0;
 
@@ -344,6 +349,7 @@ class UploadService {
     );
     _events.add(
       UploadJobUpdated(
+        accountId: job.accountId,
         chatId: job.chatId,
         tempId: job.id,
         kind: job.kind,
@@ -356,26 +362,41 @@ class UploadService {
   ValueListenable<List<UploadBytes>>? progressFor(String tempId) =>
       _jobs[tempId]?.progress;
 
-  UploadJob? activeFileJob(int chatId) {
+  UploadJob? activeFileJob(int accountId, int chatId) {
     for (final job in _jobs.values) {
-      if (job.chatId == chatId && job.kind == UploadKind.file) return job;
+      if (job.accountId == accountId &&
+          job.chatId == chatId &&
+          job.kind == UploadKind.file &&
+          !job.isCancelled) {
+        return job;
+      }
     }
     return null;
   }
 
   // #***! плейсхолдеры открытого чата, рисуются вместе с настоящими
-  List<CachedMessage> pendingFor(int chatId) {
+  List<CachedMessage> pendingFor(int accountId, int chatId) {
     final pending = <CachedMessage>[];
     for (final job in _jobs.values) {
       final placeholder = job.placeholder;
-      if (job.chatId == chatId && placeholder != null) pending.add(placeholder);
+      if (job.accountId == accountId &&
+          job.chatId == chatId &&
+          !job.scheduled &&
+          !job.isCancelled &&
+          placeholder != null) {
+        pending.add(placeholder);
+      }
     }
     return List<CachedMessage>.unmodifiable(pending);
   }
 
-  CachedMessage? completedFor(String tempId) => _completed[tempId];
+  CachedMessage? completedFor(int accountId, int chatId, String tempId) =>
+      _history[(accountId, chatId, tempId)];
 
-  bool didFail(String tempId) => _failed.contains(tempId);
+  bool didFail(int accountId, int chatId, String tempId) {
+    final key = (accountId, chatId, tempId);
+    return _history.containsKey(key) && _history[key] == null;
+  }
 
   // #***! альбом фото, собираем токены потом одно сообщение
   Future<void> sendPhotos({
@@ -842,6 +863,7 @@ class UploadService {
       _dropCancelled(job);
       _events.add(
         UploadJobCancelled(
+          accountId: job.accountId,
           chatId: job.chatId,
           tempId: job.id,
           kind: job.kind,
@@ -855,11 +877,12 @@ class UploadService {
       logger.w('UploadService: ${job.id} — $failure');
       if (!job.scheduled) {
         _replaceInSessionCache(job.accountId, job.chatId, job.id, null);
-        _remember(job.id, null);
+        _remember(job, null);
         _syncChatPreview(job.placeholder, 'error');
       }
       _events.add(
         UploadJobFailed(
+          accountId: job.accountId,
           chatId: job.chatId,
           tempId: job.id,
           kind: job.kind,
@@ -874,6 +897,7 @@ class UploadService {
     if (job.scheduled) {
       _events.add(
         UploadJobDone(
+          accountId: job.accountId,
           chatId: job.chatId,
           tempId: job.id,
           kind: job.kind,
@@ -897,10 +921,11 @@ class UploadService {
       logger.w('UploadService: не удалось сохранить сообщение: $e');
     }
     _replaceInSessionCache(job.accountId, job.chatId, job.id, message);
-    _remember(job.id, message);
+    _remember(job, message);
     _syncChatPreview(message, 'sent', replacesTime: job.placeholder?.time);
     _events.add(
       UploadJobDone(
+        accountId: job.accountId,
         chatId: job.chatId,
         tempId: job.id,
         kind: job.kind,
@@ -936,15 +961,10 @@ class UploadService {
   }
 
   // #***! память о завершённых пока экран чата не подхватит
-  void _remember(String tempId, CachedMessage? real) {
-    if (_completed.length + _failed.length > _historyLimit) {
-      _completed.clear();
-      _failed.clear();
-    }
-    if (real == null) {
-      _failed.add(tempId);
-    } else {
-      _completed[tempId] = real;
+  void _remember(UploadJob job, CachedMessage? real) {
+    _history[(job.accountId, job.chatId, job.id)] = real;
+    while (_history.length > _historyLimit) {
+      _history.remove(_history.keys.first);
     }
   }
 

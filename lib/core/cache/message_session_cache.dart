@@ -64,6 +64,10 @@ class _History {
     final previous = _items[index];
     final next = change(previous);
     if (identical(previous, next)) return;
+    if (next.id != id && _index.containsKey(next.id)) {
+      remove(id);
+      return;
+    }
     _writable[index] = next;
     if (next.id != id) _positions = null;
     if (next.time != previous.time) _sort();

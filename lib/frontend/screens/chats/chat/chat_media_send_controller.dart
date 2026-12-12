@@ -119,7 +119,12 @@ class ChatMediaSendController {
   }
 
   bool canRetry(CachedMessage message) {
-    if (message.status != 'error') return false;
+    if (message.status != 'error' ||
+        message.accountId != _myId ||
+        message.chatId != _chatId ||
+        message.senderId != _myId) {
+      return false;
+    }
     if (message.e2ee != CachedMessage.e2eeNone) return false;
     final attachments = message.attachments;
     if (attachments == null || attachments.isEmpty) return false;
@@ -145,6 +150,7 @@ class ChatMediaSendController {
       notify(_l10n.chatEncryptedUnsupportedMedia);
       return;
     }
+    final epoch = TokenStorage.accountEpoch;
     final attachments = failed.attachments!;
     for (final attachment in attachments) {
       final path = switch (attachment) {
@@ -159,7 +165,13 @@ class ChatMediaSendController {
         return;
       }
     }
-    if (!isMounted()) return;
+    if (!isMounted() ||
+        epoch != TokenStorage.accountEpoch ||
+        encryptionEnabled() ||
+        !canRetry(failed) ||
+        chatController.byId(failed.id)?.status != 'error') {
+      return;
+    }
     final reply = OutgoingReply.fromPayload(
       failed.payload,
       accountId: _myId,
@@ -387,7 +399,7 @@ class ChatMediaSendController {
         tempMessage,
       );
       if (mounted) {
-        chatController.setMessageAt(idx, real);
+        _confirmUpload(idx, real);
         bumpMessages();
       }
       MessageSessionCache.replace(_myId, _chatId, tempId, (_) => real);
@@ -1141,7 +1153,7 @@ class ChatMediaSendController {
   }
 
   void syncUploadStatus() {
-    final job = UploadService.instance.activeFileJob(_chatId);
+    final job = UploadService.instance.activeFileJob(_myId, _chatId);
     if (job?.id == _uploadStatusJobId) return;
     _detachUploadStatus();
     if (job == null) {
@@ -1170,6 +1182,15 @@ class ChatMediaSendController {
     _uploadStatusJobId = null;
   }
 
+  void _confirmUpload(int index, CachedMessage message) {
+    final existing = chatController.indexOfId(message.id);
+    if (existing != -1 && existing != index) {
+      chatController.removeMessageAt(index);
+    } else {
+      chatController.setMessageAt(index, message);
+    }
+  }
+
   void mergePendingMedia() {
     syncUploadStatus();
     final service = UploadService.instance;
@@ -1179,23 +1200,19 @@ class ChatMediaSendController {
     for (var i = messages.length - 1; i >= 0; i--) {
       final msg = messages[i];
       if (!isSendingStatus(msg.status)) continue;
-      final done = service.completedFor(msg.id);
+      final done = service.completedFor(_myId, _chatId, msg.id);
       if (done != null) {
-        if (done.id != msg.id && chatController.containsId(done.id)) {
-          chatController.removeMessageAt(i);
-        } else {
-          chatController.setMessageAt(i, done);
-        }
+        _confirmUpload(i, done);
         changed = true;
         continue;
       }
-      if (service.didFail(msg.id)) {
+      if (service.didFail(_myId, _chatId, msg.id)) {
         chatController.setMessageAt(i, msg.copyWith(status: 'error'));
         changed = true;
       }
     }
 
-    for (final msg in service.pendingFor(_chatId)) {
+    for (final msg in service.pendingFor(_myId, _chatId)) {
       if (chatController.containsId(msg.id)) continue;
       chatController.addMessage(msg);
       changed = true;
@@ -1222,7 +1239,9 @@ class ChatMediaSendController {
   }
 
   void onUploadEvent(UploadJobEvent event) {
-    if (!isMounted() || event.chatId != _chatId) return;
+    if (!isMounted() || event.accountId != _myId || event.chatId != _chatId) {
+      return;
+    }
     syncUploadStatus();
     if (event is UploadJobDone) {
       if (event.scheduled) {
@@ -1245,7 +1264,7 @@ class ChatMediaSendController {
       if (real == null) return;
       final idx = chatController.indexOfId(event.tempId);
       if (idx != -1) {
-        chatController.setMessageAt(idx, real);
+        _confirmUpload(idx, real);
         bumpMessages();
       }
     } else if (event is UploadJobUpdated) {
