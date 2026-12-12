@@ -650,7 +650,7 @@ class _ChatScreenState extends State<ChatScreen>
   ChatChromeStyle get _effectiveChrome {
     final chrome = AppChatChrome.current.value;
     if (chrome == ChatChromeStyle.liquidGlass) {
-      return ChatChromeStyle.transparent;
+      return _liquidChrome ? ChatChromeStyle.transparent : ChatChromeStyle.blur;
     }
     return chrome;
   }

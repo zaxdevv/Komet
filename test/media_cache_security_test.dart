@@ -46,7 +46,7 @@ void main() {
     await temp.delete(recursive: true);
   });
   test('sent recording survives source cleanup and respects quota', () async {
-    final source = File(temp.path + '/note');
+    final source = File('${temp.path}/note');
     await source.writeAsBytes([1, 2, 3]);
     await MediaCache.storeRecording('42.ogg', source);
     await source.delete();

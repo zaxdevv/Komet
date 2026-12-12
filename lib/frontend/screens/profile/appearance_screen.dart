@@ -17,6 +17,7 @@ import '../../../core/utils/haptics.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../main.dart';
 import '../../widgets/settings_card.dart';
+import '../../widgets/liquid_glass.dart';
 import '../../widgets/spotlight.dart';
 import '../../../core/whats_new/spotlight_ids.dart';
 import '../../widgets/message_actions_style_card.dart';
@@ -219,7 +220,9 @@ class _VisualStyleCard extends StatelessWidget {
                 alignment: Alignment.topCenter,
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 180),
-                  child: glossy
+                  child: current == VisualStyle.liquidGlass
+                      ? const _GlassPreview(key: ValueKey('glass'))
+                      : glossy
                       ? const _GlossyOptions(key: ValueKey('glossy'))
                       : const _MaterialYouOptions(key: ValueKey('materialYou')),
                 ),
@@ -227,6 +230,50 @@ class _VisualStyleCard extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _GlassPreview extends StatelessWidget {
+  const _GlassPreview({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [cs.primary, cs.tertiaryContainer, cs.secondary],
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          child: GlassSurface(
+            liquid: true,
+            borderRadius: BorderRadius.circular(32),
+            liquidTint: cs.surface.withValues(alpha: 0.6),
+            frostTint: cs.surface.withValues(alpha: 0.7),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.38)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  Icon(Icons.chat_bubble_rounded, color: cs.primary),
+                  Icon(Icons.call_outlined, color: cs.onSurface),
+                  Icon(Icons.person_outline_rounded, color: cs.onSurface),
+                  Icon(Icons.settings_outlined, color: cs.onSurface),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

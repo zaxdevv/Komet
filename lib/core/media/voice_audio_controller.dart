@@ -217,7 +217,7 @@ class VoiceAudioController {
   Future<void> prefetch() async {
     await _prefetchSlots.acquire();
     try {
-      await _ensureLoaded();
+      if (!_disposed) await _ensureLoaded();
     } finally {
       _prefetchSlots.release();
     }

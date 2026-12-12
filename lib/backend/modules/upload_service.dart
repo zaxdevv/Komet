@@ -562,8 +562,9 @@ class UploadService {
       (job) async {
         var delivered = false;
         try {
-          if (await file.length() == 0)
+          if (await file.length() == 0) {
             throw const UploadFailure('empty_recording');
+          }
           String? token;
           for (var attempt = 0; attempt < 2; attempt++) {
             if (attempt > 0) {
@@ -571,8 +572,9 @@ class UploadService {
             }
             job.ensureSendAllowed();
             final info = await requestUpload(job.ensureSendAllowed);
-            if (info == null || info.url.isEmpty || info.token.isEmpty)
+            if (info == null || info.url.isEmpty || info.token.isEmpty) {
               continue;
+            }
             job.ensureSendAllowed();
             final ok = await fileUploader.uploadMediaFile(
               Uri.parse(info.url),
