@@ -225,6 +225,7 @@ class FileUploader {
           contentType: 'application/octet-stream',
           connection: 'close',
         ),
+        timeout: overallTimeout,
         onProgress: onProgress,
         cancel: cancel,
       );
@@ -237,10 +238,7 @@ class FileUploader {
       final hasError =
           respBody.contains('error_msg') || respBody.contains('error_code');
       if (result.status != 200 || hasError) {
-        logger.w(
-          'uploadMediaFile rejected: status=${result.status} '
-          'body=${respBody.length > 500 ? respBody.substring(0, 500) : respBody}',
-        );
+        logger.w('uploadMediaFile rejected: status=${result.status}');
       }
       return result.status == 200 && !hasError;
     } catch (e) {
@@ -426,6 +424,7 @@ class FileUploader {
     Stream<kb.UploadEvent> stream, {
     void Function(int sent, int total)? onProgress,
     Future<void>? cancel,
+    Duration? timeout,
   }) async {
     var status = 0;
     var body = Uint8List(0);
@@ -433,14 +432,17 @@ class FileUploader {
     final done = Completer<void>();
     final sub = stream.listen(
       (event) {
+        if (done.isCompleted) return;
         switch (event) {
           case kb.UploadEvent_Progress(:final sent, :final total):
             onProgress?.call(sent.toInt(), total.toInt());
           case kb.UploadEvent_Done(status: final s, body: final b):
             status = s;
             body = b;
+            done.complete();
           case kb.UploadEvent_Error(:final message):
             error = message;
+            done.complete();
         }
       },
       onError: (Object err) {
@@ -455,11 +457,18 @@ class FileUploader {
     cancel?.then((_) {
       if (done.isCompleted) return;
       error = 'cancelled';
-      sub.cancel();
       done.complete();
     });
-    await done.future;
-    await sub.cancel();
+    try {
+      if (timeout == null) {
+        await done.future;
+      } else {
+        await done.future.timeout(timeout);
+      }
+    } finally {
+      if (!done.isCompleted) done.complete();
+      await sub.cancel();
+    }
     return (status: status, body: body, error: error);
   }
 

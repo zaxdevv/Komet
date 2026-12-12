@@ -1500,13 +1500,13 @@ class _LiveWavePainter extends CustomPainter {
     if (count <= 0 || amps.isEmpty) return;
 
     final start = amps.length > count ? amps.length - count : 0;
-    final visible = amps.sublist(start);
+    final visibleCount = amps.length - start;
     final center = size.height / 2;
     final paint = Paint()..color = color;
-    final offset = size.width - visible.length * slot;
+    final offset = size.width - visibleCount * slot;
 
-    for (var i = 0; i < visible.length; i++) {
-      final h = (visible[i] * size.height).clamp(2.0, size.height);
+    for (var i = 0; i < visibleCount; i++) {
+      final h = (amps[start + i] * size.height).clamp(2.0, size.height);
       final x = offset + i * slot + (slot - barW) / 2;
       canvas.drawRRect(
         RRect.fromRectAndRadius(

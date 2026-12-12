@@ -25,12 +25,17 @@ void main() {
   });
 
   test(
-    'a stored Liquid Glass style opens as Glossy while glass is off',
+    'a stored Liquid Glass style falls back to frost without shader support',
     () async {
       SharedPreferences.setMockInitialValues({
         AppVisualStyle.prefKey: VisualStyle.liquidGlass.name,
       });
-      expect(await AppVisualStyle.load(), VisualStyle.glossy);
+      expect(await AppVisualStyle.load(), VisualStyle.liquidGlass);
+      expect(
+        ComposerMaterial.isFrost(AppComposerBackground.current.value),
+        isTrue,
+      );
+      expect(NavPillMaterial.isFrost(AppNavPillStyle.current.value), isTrue);
     },
   );
 

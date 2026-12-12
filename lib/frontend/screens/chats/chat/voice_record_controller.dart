@@ -287,6 +287,12 @@ class VoiceRecordController {
       }
       file = ogg;
     }
+    if (_disposed || !isMounted()) {
+      try {
+        await file.delete();
+      } catch (_) {}
+      return;
+    }
     await onRecorded(file, elapsed, amps);
   }
 
@@ -298,11 +304,7 @@ class VoiceRecordController {
 
   Future<File?> _transcodeWavToOgg(File wav) async {
     try {
-      final bytes = await wav.readAsBytes();
-      final ogg = await OpusOggEncoder.wavToOggOpus(bytes);
-      try {
-        await wav.delete();
-      } catch (_) {}
+      final ogg = await OpusOggEncoder.encodeRecording(wav.path);
       if (ogg == null) return null;
       final oggPath = '${wav.path.substring(0, wav.path.length - 3)}ogg';
       final out = File(oggPath);
@@ -310,6 +312,10 @@ class VoiceRecordController {
       return out;
     } catch (_) {
       return null;
+    } finally {
+      try {
+        await wav.delete();
+      } catch (_) {}
     }
   }
 

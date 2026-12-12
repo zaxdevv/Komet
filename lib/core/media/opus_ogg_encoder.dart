@@ -1,5 +1,6 @@
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:opus_dart/opus_dart.dart';
@@ -71,6 +72,9 @@ class OpusOggEncoder {
       return null;
     }
   }
+
+  static Future<Uint8List?> encodeRecording(String path) =>
+      Isolate.run(() async => wavToOggOpus(await File(path).readAsBytes()));
 
   static Uint8List _encodePcm(Int16List pcm) {
     final encoder = SimpleOpusEncoder(
@@ -213,6 +217,10 @@ class OpusOggEncoder {
       if (id == 'data') {
         final end = (body + size) <= bytes.length ? body + size : bytes.length;
         final n = (end - body) ~/ 2;
+        if (Endian.host == Endian.little &&
+            (bytes.offsetInBytes + body).isEven) {
+          return Int16List.sublistView(bytes, body, body + n * 2);
+        }
         final pcm = Int16List(n);
         for (var i = 0; i < n; i++) {
           pcm[i] = bd.getInt16(body + i * 2, Endian.little);
