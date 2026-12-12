@@ -64,6 +64,7 @@ import 'core/cache/cache_janitor.dart';
 import 'core/config/app_video_note_quality.dart';
 import 'core/config/app_pill_gradient.dart';
 import 'core/config/app_visual_style.dart';
+import 'core/config/glass_profile.dart';
 import 'core/config/app_wallpaper_tint.dart';
 import 'core/storage/chat_wallpaper_store.dart';
 import 'core/utils/wallpaper_seed.dart';
@@ -237,27 +238,6 @@ void main(List<String> args) async {
   if (AppInstance.isNamed) {
     SharedPreferences.setPrefix('flutter.${AppInstance.id}.');
   }
-  debugPrint('KOMET-STARTUP: NetworkCore.configure...');
-  await NetworkCore.configure();
-  debugPrint('KOMET-STARTUP: AppDatabase.init...');
-  await AppDatabase.init();
-  await DecryptedPhotoStore.clear();
-  debugPrint('KOMET-STARTUP: AppDatabase.init done');
-  final activeAccountId = await TokenStorage.getActiveAccountId();
-  if (activeAccountId != null) {
-    await ContactsModule.primeCacheFromDb(activeAccountId);
-    await ChatScrollMemory.prime(activeAccountId);
-  }
-  attachInfoCacheApi(api);
-  chats.attachGlobalPushHandlers(api);
-  unawaited(FkmController.instance.init(api));
-  FoldersModule.attachGlobalPushHandlers(api);
-  TranscriptionPushHandler.attach(api);
-  commentsModule.attachPushHandlers(api);
-  storiesModule.attach();
-  unawaited(storiesModule.loadCache());
-  unawaited(DeepLinkService.instance.init());
-
   final packageInfoFuture = PackageInfo.fromPlatform();
   final whatsNewFuture = WhatsNew.load();
   final motionFuture = AppMotion.load();
@@ -295,6 +275,29 @@ void main(List<String> args) async {
   final digitalIdNativeFuture = AppDigitalIdNative.load();
   final showExtraInfoFuture = AppShowExtraInfo.load();
   final spectrumBackgroundFuture = AppSpectrumBackground.load();
+  await Future.wait([
+    NetworkCore.configure(),
+    AppDatabase.init(),
+    DecryptedPhotoStore.clear(),
+    ContactCache.load(),
+  ]);
+  final activeAccountId = await TokenStorage.getActiveAccountId();
+  if (activeAccountId != null) {
+    await Future.wait([
+      ContactsModule.primeCacheFromDb(activeAccountId),
+      ChatScrollMemory.prime(activeAccountId),
+    ]);
+  }
+  attachInfoCacheApi(api);
+  chats.attachGlobalPushHandlers(api);
+  unawaited(FkmController.instance.init(api));
+  FoldersModule.attachGlobalPushHandlers(api);
+  TranscriptionPushHandler.attach(api);
+  commentsModule.attachPushHandlers(api);
+  storiesModule.attach();
+  unawaited(storiesModule.loadCache());
+  unawaited(DeepLinkService.instance.init());
+
   final badgeFuture = AppBadge.load();
   final notificationsFuture = AppNotifications.load();
   final trafficCaptureFuture = TrafficMonitor.instance.load();
@@ -308,25 +311,26 @@ void main(List<String> args) async {
   await hapticsFuture;
 
   final prefs = await prefsFuture;
-  await FileHistoryCache.load(prefs);
-  await DraftStore.instance.load();
-  await ArchivedChatsStore.instance.load();
-  await GhostReadStore.instance.load();
-  await LocalContactAvatars.instance.load();
-  await badgeFuture;
-  await notificationsFuture;
-  await whatsNewFuture;
-  await motionFuture;
-  await ChatEncryptionStore.instance.load();
+  await Future.wait<dynamic>([
+    FileHistoryCache.load(prefs),
+    DraftStore.instance.load(),
+    ArchivedChatsStore.instance.load(),
+    GhostReadStore.instance.load(),
+    LocalContactAvatars.instance.load(),
+    badgeFuture,
+    notificationsFuture,
+    whatsNewFuture,
+    motionFuture,
+    ChatEncryptionStore.instance.load(),
+    KometSettings.load(),
+    AppLock.instance.load(),
+    ArchiveLock.instance.load(),
+  ]);
   E2eeService.instance.attach(messagesModule);
-  await KometSettings.load();
-  await AppLock.instance.load();
-  await ArchiveLock.instance.load();
   unawaited(accountModule.restoreDoubleTapReaction());
   if (BuildProfile.plugins) await PluginStore.instance.load();
   CommandRegistry.instance.initialize();
   if (KometSettings.ghostMode.value) SelfPresence.markOffline();
-  await ContactCache.load();
   final initialFpsOverlay = prefs.getBool('dev_fps_overlay') ?? false;
   final initialVpnBypass =
       BuildProfile.insecureTransport &&
@@ -353,6 +357,7 @@ void main(List<String> args) async {
     amoledFuture,
     pillGradientFuture,
     visualStyleFuture,
+    GlassProfile.setting.load(),
     liquidGlassFuture,
     meshGradientFuture,
     elementsBlurFuture,

@@ -86,6 +86,7 @@ import '../../../core/config/app_bottom_navigation_style.dart';
 import '../../../core/cache/info_cache.dart';
 import '../../../core/cache/official_options.dart';
 import '../../../core/config/app_visual_style.dart';
+import '../../widgets/glass_activity.dart';
 import '../../../core/config/app_stories.dart';
 import '../../../core/whats_new/spotlight_ids.dart';
 import '../../../core/config/app_colors.dart';
@@ -1690,24 +1691,35 @@ class _ChatListScreenState extends State<ChatListScreen>
     if (myId == null) return;
     final targets = chats
         .take(_messagePrefetchTopN)
-        .where((c) => MessageSessionCache.get(myId, c.id) == null)
+        .where((c) => !MessageSessionCache.contains(myId, c.id))
+        .map((c) => c.id)
         .toList();
     if (targets.isEmpty) return;
     _messagePrefetchRunning = true;
     try {
-      for (final target in targets) {
-        if (!mounted) return;
-        final rows = await AppDatabase.loadMessages(
+      final epoch = TokenStorage.accountEpoch;
+      final visible = !KometSettings.viewDeleted.value;
+      bool current() => mounted && epoch == TokenStorage.accountEpoch &&
+          _profile?.id == myId && visible == !KometSettings.viewDeleted.value;
+      const batchSize = 4;
+      for (var start = 0; start < targets.length; start += batchSize) {
+        if (!current()) return;
+        final ids = targets.sublist(start, min(start + batchSize, targets.length));
+        final pages = await AppDatabase.loadRecentChats(
           myId,
-          target.id,
+          ids,
           limit: 20,
-          onlyVisible: !KometSettings.viewDeleted.value,
+          onlyVisible: visible,
         );
-        if (rows.isEmpty) continue;
-        final decoded = rows.reversed
-            .map((r) => CachedMessage.fromDbRow(r))
-            .toList();
-        MessageSessionCache.save(myId, target.id, decoded, reachedStart: false);
+        if (!current()) return;
+        for (var i = 0; i < ids.length; i++) {
+          if (pages[i].isEmpty || MessageSessionCache.contains(myId, ids[i])) continue;
+          final decoded = pages[i].reversed.map(CachedMessage.fromDbRow).toList();
+          MessageSessionCache.save(myId, ids[i], decoded, reachedStart: false);
+        }
+        if (WidgetsBinding.instance.hasScheduledFrame) {
+          await WidgetsBinding.instance.endOfFrame;
+        }
       }
     } finally {
       _messagePrefetchRunning = false;
@@ -3124,14 +3136,16 @@ class _ChatListScreenState extends State<ChatListScreen>
     final cs = Theme.of(context).colorScheme;
     return RouteProbe(
       onRoute: _onRoute,
-      child: HeroMode(
-        enabled: false,
-        child: widget.archiveMode
-            ? _buildArchiveScaffold(cs)
-            : ValueListenableBuilder<BottomNavigationStyle>(
-                valueListenable: AppBottomNavigationStyle.current,
-                builder: (context, style, _) => _buildMainScaffold(cs, style),
-              ),
+      child: GlassActivity(
+        child: HeroMode(
+          enabled: false,
+          child: widget.archiveMode
+              ? _buildArchiveScaffold(cs)
+              : ValueListenableBuilder<BottomNavigationStyle>(
+                  valueListenable: AppBottomNavigationStyle.current,
+                  builder: (context, style, _) => _buildMainScaffold(cs, style),
+                ),
+        ),
       ),
     );
   }

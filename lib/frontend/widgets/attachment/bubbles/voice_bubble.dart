@@ -97,7 +97,7 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
     _audio = MediaPlayback.instance.acquireVoice(
       cacheName: _cacheName,
       resolveUrl: () async => url,
-      userAgentProvider: () => api.session?.userAgent(),
+      userAgentProvider: () => api.voiceDownloadAgent(),
       fallbackDuration: Duration(seconds: widget.duration),
     );
     _audio.failure.addListener(_onFailure);
@@ -147,6 +147,7 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
       };
 
   String get _cacheName => VoiceAudioController.cacheNameFor(
+    chatId: _sourceChatId,
     audioId: widget.audioId,
     messageId: _sourceMessageId,
   );

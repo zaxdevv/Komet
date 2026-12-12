@@ -15,6 +15,7 @@ import '../../../../core/cache/message_session_cache.dart';
 import '../../../../core/crypto/chat_crypto_service.dart';
 import '../../../../core/crypto/e2ee_service.dart';
 import '../../../../core/storage/app_database.dart';
+import '../../../../core/storage/token_storage.dart';
 
 import 'package:komet_crypto/komet_crypto.dart' show ContentType;
 
@@ -517,20 +518,29 @@ class ChatMediaSendController {
     return out;
   }
 
+  Future<bool> _confirmRecording(File file) async {
+    final account = _myId;
+    final chat = _chatId;
+    final epoch = TokenStorage.accountEpoch;
+    final confirmed =
+        account != 0 && !encryptionEnabled() && await confirmSend();
+    final current =
+        isMounted() &&
+        epoch == TokenStorage.accountEpoch &&
+        account == _myId &&
+        chat == _chatId;
+    if (current && confirmed && !encryptionEnabled()) return true;
+    if (current && encryptionEnabled()) {
+      notify(_l10n.chatEncryptedUnsupportedMedia);
+    }
+    try {
+      await file.delete();
+    } catch (_) {}
+    return false;
+  }
+
   Future<void> sendVoice(File file, int durationMs, List<double> amps) async {
-    if (encryptionEnabled()) {
-      try {
-        await file.delete();
-      } catch (_) {}
-      if (isMounted()) notify(_l10n.chatEncryptedUnsupportedMedia);
-      return;
-    }
-    if (_myId == 0 || !await confirmSend()) {
-      try {
-        await file.delete();
-      } catch (_) {}
-      return;
-    }
+    if (!await _confirmRecording(file)) return;
     _sendVoiceFile(file, durationMs, _buildWave(amps), takeReply());
   }
 
@@ -564,19 +574,7 @@ class ChatMediaSendController {
   }
 
   Future<void> sendVideoNote(File file, int durationMs) async {
-    if (encryptionEnabled()) {
-      try {
-        await file.delete();
-      } catch (_) {}
-      if (isMounted()) notify(_l10n.chatEncryptedUnsupportedMedia);
-      return;
-    }
-    if (_myId == 0 || !await confirmSend()) {
-      try {
-        await file.delete();
-      } catch (_) {}
-      return;
-    }
+    if (!await _confirmRecording(file)) return;
     _sendVideoNoteFile(file, durationMs, takeReply());
   }
 

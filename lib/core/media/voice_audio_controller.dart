@@ -7,6 +7,7 @@ import 'package:ogg_opus_player/ogg_opus_player.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../storage/token_storage.dart';
 import '../utils/download_progress.dart';
 import '../utils/logger.dart';
 import '../utils/media_cache.dart';
@@ -59,11 +60,26 @@ class VoiceAudioController {
 
   final String cacheName;
   Future<String?> Function() resolveUrl;
-  final String? Function()? userAgentProvider;
+  final FutureOr<String?> Function()? userAgentProvider;
 
   // #***! один ключ кэша у пузыря, сохранения и вкладки голосовых
-  static String cacheNameFor({int? audioId, required String messageId}) =>
-      voiceCacheName(audioId: audioId, messageId: messageId);
+  static String cacheNameFor({
+    required int chatId,
+    required String messageId,
+    int? audioId,
+  }) => voiceCacheName(
+    accountId: TokenStorage.knownActiveAccountId ?? 0,
+    chatId: chatId,
+    messageId: messageId,
+    audioId: audioId,
+  );
+
+  static void pauseActive() {
+    final active = _active;
+    if (active == null) return;
+    active._resumeAfterScrub = false;
+    active.pause();
+  }
 
   // #***! у конца считаем что дослушали иначе последний тик не совпадёт
   static const double _endEpsilon = 0.05;
@@ -115,17 +131,16 @@ class VoiceAudioController {
   // #***! запуск с текущей позиции
   Future<void> play() async {
     if (_disposed) return;
+    if (_active != this) {
+      pauseActive();
+      _active = this;
+    }
     final generation = ++_startGeneration;
     final loaded = await _ensureLoaded();
     if (_disposed || generation != _startGeneration) return;
     if (!loaded) {
       failure.value = VoiceAudioFailure.download;
       return;
-    }
-
-    if (_active != this) {
-      _active?.pause();
-      _active = this;
     }
 
     if (_finished) {
@@ -254,6 +269,24 @@ class VoiceAudioController {
     return _file != null;
   }
 
+  Future<String?> _downloadAgent(Uri uri) async {
+    final provider = userAgentProvider;
+    if (provider == null || !requiresSessionAgent(uri)) return null;
+    final presence = downloaded;
+    if (presence.value) return null;
+    final local = Completer<String?>();
+    void onLocalFile() {
+      if (presence.value && !local.isCompleted) local.complete(null);
+    }
+
+    presence.addListener(onLocalFile);
+    try {
+      return await Future.any([Future<String?>.sync(provider), local.future]);
+    } finally {
+      presence.removeListener(onLocalFile);
+    }
+  }
+
   Future<void> _load() async {
     failure.value = VoiceAudioFailure.none;
     try {
@@ -262,18 +295,22 @@ class VoiceAudioController {
         MediaDownloadProgress.set(cacheName, 0);
         try {
           final url = await resolveUrl();
-          if (url != null && url.isNotEmpty) {
+          if (!_disposed && url != null && url.isNotEmpty) {
+            final uri = Uri.parse(url);
+            final agent = await _downloadAgent(uri);
+            if (_disposed) return;
             file = await MediaCache.getOrDownload(
               cacheName,
               url,
-              headers: videoRequestHeaders(
-                Uri.parse(url),
-                sessionUserAgent: userAgentProvider?.call(),
-              ),
+              headers: videoRequestHeaders(uri, sessionUserAgent: agent),
               onProgress: (value) =>
                   MediaDownloadProgress.set(cacheName, value),
             );
           }
+        } catch (error) {
+          logger.w(
+            'VoiceAudioController.download($cacheName): ${error.runtimeType}',
+          );
         } finally {
           MediaDownloadProgress.set(cacheName, null);
         }

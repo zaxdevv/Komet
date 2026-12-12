@@ -2791,7 +2791,13 @@ class MessageBubble extends StatelessWidget {
     final cachedTranscription = TranscriptionCache.get(ctx.sourceMessageId);
 
     return VoiceMessageBubble(
-      key: ValueKey((ctx.sourceMessageId, audio?.audioId, url)),
+      key: ValueKey((
+        message.accountId,
+        ctx.sourceChatId,
+        ctx.sourceMessageId,
+        audio?.audioId,
+        url,
+      )),
       duration: duration,
       url: url,
       textColor: ctx.text,

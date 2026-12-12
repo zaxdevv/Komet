@@ -607,7 +607,7 @@ class ComposerInputBar extends StatelessWidget {
 
   bool get _frost => ComposerMaterial.isFrost(background);
 
-  bool get _liquid => ComposerMaterial.isLiquid(background);
+  bool get _liquid => background == ComposerBackground.liquidGlass;
 
   bool get _translucent => _frost || _liquid;
 

@@ -22,20 +22,6 @@ uniform sampler2D uBackdrop;
 
 out vec4 fragColor;
 
-float roundedBoxSdf(vec2 p, vec2 halfSize, float radius) {
-  vec2 q = abs(p) - halfSize + radius;
-  return min(max(q.x, q.y), 0.0) + length(max(q, vec2(0.0))) - radius;
-}
-
-vec2 surfaceNormal(vec2 p, vec2 halfSize, float radius) {
-  vec2 unit = vec2(1.0, 0.0);
-  float dx = roundedBoxSdf(p + unit.xy, halfSize, radius) -
-             roundedBoxSdf(p - unit.xy, halfSize, radius);
-  float dy = roundedBoxSdf(p + unit.yx, halfSize, radius) -
-             roundedBoxSdf(p - unit.yx, halfSize, radius);
-  return normalize(vec2(dx, dy) + vec2(1e-6));
-}
-
 const int TAPS = 5;
 
 float displacement(float distance, float reach) {
@@ -58,14 +44,19 @@ void main() {
   vec2 p = fragCoord - center;
 
   float radius = min(uRadius, min(halfSize.x, halfSize.y));
-  float sd = roundedBoxSdf(p, halfSize, radius);
+  vec2 q = abs(p) - halfSize + radius;
+  vec2 outside = max(q, vec2(0.0));
+  float cornerDistance = length(outside);
+  float sd = min(max(q.x, q.y), 0.0) + cornerDistance - radius;
 
   if (sd > 0.0) {
     fragColor = vec4(sampleBackdrop(fragCoord), 1.0);
     return;
   }
 
-  vec2 normal = surfaceNormal(p, halfSize, radius);
+  vec2 normal = cornerDistance > 1e-5
+      ? sign(p) * outside / max(cornerDistance, 1e-5)
+      : (q.x > q.y ? vec2(sign(p.x), 0.0) : vec2(0.0, sign(p.y)));
   float reach = max(uSpread * min(halfSize.x, halfSize.y), 1.0);
   float shift = displacement(sd, reach);
   float lens = shift / max(uRefraction, 1e-6);
@@ -75,18 +66,22 @@ void main() {
   float aberration = uChroma * lens;
 
   vec3 refracted = vec3(0.0);
-  for (int i = 0; i < TAPS; i++) {
-    float offset = (float(i) / float(TAPS - 1) - 0.5) * footprint;
-    vec2 base = fragCoord + normal * (shift + offset);
-    if (aberration > 0.0) {
-      refracted.r += sampleBackdrop(base + normal * shift * aberration).r;
-      refracted.g += sampleBackdrop(base).g;
-      refracted.b += sampleBackdrop(base - normal * shift * aberration).b;
-    } else {
-      refracted += sampleBackdrop(base);
+  if (footprint < 1.12 && aberration * shift < 0.06) {
+    refracted = sampleBackdrop(fragCoord + normal * shift);
+  } else {
+    for (int i = 0; i < TAPS; i++) {
+      float offset = (float(i) / float(TAPS - 1) - 0.5) * footprint;
+      vec2 base = fragCoord + normal * (shift + offset);
+      if (aberration > 0.0) {
+        refracted.r += sampleBackdrop(base + normal * shift * aberration).r;
+        refracted.g += sampleBackdrop(base).g;
+        refracted.b += sampleBackdrop(base - normal * shift * aberration).b;
+      } else {
+        refracted += sampleBackdrop(base);
+      }
     }
+    refracted /= float(TAPS);
   }
-  refracted /= float(TAPS);
 
   float veil = smoothstep(0.0, 1.0, clamp(-sd / max(uTintFeather, 1.0), 0.0, 1.0));
   veil = mix(veil, 0.72 + 0.28 * veil, uDark);

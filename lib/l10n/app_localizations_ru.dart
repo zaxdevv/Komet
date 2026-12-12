@@ -953,6 +953,87 @@ class AppLocalizationsRu extends AppLocalizations {
   String get appearanceVisualStyleMaterialYou => 'Material You';
 
   @override
+  String get glassClassic => 'Классика';
+
+  @override
+  String get glassMidnight => 'Графит';
+
+  @override
+  String get glassGlacier => 'Лёд';
+
+  @override
+  String get glassAurora => 'Аврора';
+
+  @override
+  String get glassFast => 'Скорость';
+
+  @override
+  String get glassTint => 'Оттенок';
+
+  @override
+  String get glassAuto => 'В тон теме';
+
+  @override
+  String get glassBlue => 'Синий';
+
+  @override
+  String get glassMint => 'Мята';
+
+  @override
+  String get glassPurple => 'Фиолетовый';
+
+  @override
+  String get glassPink => 'Розовый';
+
+  @override
+  String get glassOrange => 'Янтарь';
+
+  @override
+  String get glassOpacity => 'Плотность';
+
+  @override
+  String get glassBlur => 'Размытие';
+
+  @override
+  String get glassLens => 'Линза';
+
+  @override
+  String get glassGlow => 'Блики';
+
+  @override
+  String get glassAdaptive => 'Упрощать эффекты в чатах';
+
+  @override
+  String get glassScroll => 'При прокрутке';
+
+  @override
+  String get glassRecord => 'При записи голоса и кружков';
+
+  @override
+  String get glassKeyboard => 'С открытой клавиатурой';
+
+  @override
+  String get glassCopy => 'Копировать код';
+
+  @override
+  String get glassPaste => 'Вставить код';
+
+  @override
+  String get glassCopied => 'Код стиля скопирован';
+
+  @override
+  String get glassApplied => 'Стиль применён';
+
+  @override
+  String get glassInvalid => 'В буфере нет кода Glass';
+
+  @override
+  String get glassClipboardError => 'Буфер обмена недоступен';
+
+  @override
+  String get glassReset => 'Сбросить настройки стекла';
+
+  @override
   String get appearanceVisualStyleGlossy => 'Glossy';
 
   @override

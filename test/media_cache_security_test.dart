@@ -32,7 +32,22 @@ void main() {
         ).playbackUrl,
         'https://media.example/file',
       );
-      expect(voiceCacheName(audioId: 0, messageId: '37'), '37.ogg');
+      String key(int account, int chat, String message, int? id) =>
+          voiceCacheName(
+            accountId: account,
+            chatId: chat,
+            messageId: message,
+            audioId: id,
+          );
+      expect(key(1, 2, '37', 0), key(1, 2, '37', null));
+      expect({
+        key(1, 2, '37', null),
+        key(1, 2, '40', 37),
+        key(1, 2, '41', 37),
+        key(1, 3, '41', 37),
+        key(2, 3, '41', 37),
+        key(2, 3, '41', 38),
+      }, hasLength(6));
     },
   );
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -102,6 +117,59 @@ void main() {
     expect(audio.failure.value, VoiceAudioFailure.none);
     expect(audio.playing.value, isFalse);
   });
+  test(
+    'starting recording cancels playback still waiting for its file',
+    () async {
+      final started = Completer<void>();
+      final resolved = Completer<String?>();
+      final audio = VoiceAudioController(
+        cacheName: 'voice_1_2_3_0.ogg',
+        fallbackDuration: const Duration(seconds: 4),
+        resolveUrl: () {
+          started.complete();
+          return resolved.future;
+        },
+      );
+      addTearDown(audio.dispose);
+      final job = audio.play();
+      await started.future;
+      VoiceAudioController.pauseActive();
+      resolved.complete(null);
+      await job;
+      expect(audio.failure.value, VoiceAudioFailure.none);
+      expect(audio.playing.value, isFalse);
+    },
+  );
+
+  test(
+    'a bound voice download waits for the session and sees a local send',
+    () async {
+      final waiting = Completer<void>();
+      final agent = Completer<String?>();
+      const name = 'voice_1_2_4_0.ogg';
+      final audio = VoiceAudioController(
+        cacheName: name,
+        fallbackDuration: const Duration(seconds: 2),
+        resolveUrl: () async =>
+            'http://127.0.0.1:${server.port}/voice?srcAg=test',
+        userAgentProvider: () {
+          waiting.complete();
+          return agent.future;
+        },
+      );
+      addTearDown(audio.dispose);
+      final prefetch = audio.prefetch();
+      await waiting.future.timeout(const Duration(seconds: 3));
+      expect(await MediaCache.existing(name), isNull);
+      final source = await File('${temp.path}/pending').writeAsBytes([1, 2, 3]);
+      await MediaCache.storeRecording(name, source);
+      await prefetch.timeout(const Duration(seconds: 3));
+      agent.complete('Synthetic/1 (Android)');
+      expect(await (await MediaCache.existing(name))!.readAsBytes(), [1, 2, 3]);
+      expect(audio.failure.value, VoiceAudioFailure.none);
+    },
+  );
+
   test('sent recording survives source cleanup and respects quota', () async {
     final source = File('${temp.path}/note');
     await source.writeAsBytes([1, 2, 3]);

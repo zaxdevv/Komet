@@ -949,6 +949,87 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appearanceVisualStyleMaterialYou => 'Material You';
 
   @override
+  String get glassClassic => 'Classic';
+
+  @override
+  String get glassMidnight => 'Graphite';
+
+  @override
+  String get glassGlacier => 'Ice';
+
+  @override
+  String get glassAurora => 'Aurora';
+
+  @override
+  String get glassFast => 'Speed';
+
+  @override
+  String get glassTint => 'Tint';
+
+  @override
+  String get glassAuto => 'Match theme';
+
+  @override
+  String get glassBlue => 'Blue';
+
+  @override
+  String get glassMint => 'Mint';
+
+  @override
+  String get glassPurple => 'Violet';
+
+  @override
+  String get glassPink => 'Pink';
+
+  @override
+  String get glassOrange => 'Amber';
+
+  @override
+  String get glassOpacity => 'Opacity';
+
+  @override
+  String get glassBlur => 'Blur';
+
+  @override
+  String get glassLens => 'Lens';
+
+  @override
+  String get glassGlow => 'Highlights';
+
+  @override
+  String get glassAdaptive => 'Reduce effects in chats';
+
+  @override
+  String get glassScroll => 'While scrolling';
+
+  @override
+  String get glassRecord => 'When recording audio or video';
+
+  @override
+  String get glassKeyboard => 'With the keyboard open';
+
+  @override
+  String get glassCopy => 'Copy code';
+
+  @override
+  String get glassPaste => 'Paste code';
+
+  @override
+  String get glassCopied => 'Style code copied';
+
+  @override
+  String get glassApplied => 'Style applied';
+
+  @override
+  String get glassInvalid => 'No Glass code in the clipboard';
+
+  @override
+  String get glassClipboardError => 'Clipboard is unavailable';
+
+  @override
+  String get glassReset => 'Reset glass settings';
+
+  @override
   String get appearanceVisualStyleGlossy => 'Glossy';
 
   @override

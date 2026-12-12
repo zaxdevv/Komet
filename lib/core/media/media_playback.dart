@@ -89,7 +89,7 @@ class MediaPlayback {
   VoiceAudioController acquireVoice({
     required String cacheName,
     required Future<String?> Function() resolveUrl,
-    required String? Function() userAgentProvider,
+    required FutureOr<String?> Function() userAgentProvider,
     required Duration fallbackDuration,
   }) {
     final active = voice.value;

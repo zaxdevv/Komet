@@ -331,6 +331,7 @@ Future<void> _downloadAttachment(
     final url = att.playbackUrl ?? '';
     if (url.isEmpty) return;
     final cacheName = VoiceAudioController.cacheNameFor(
+      chatId: item.chatId,
       audioId: att.audioId,
       messageId: item.messageId,
     );
@@ -680,6 +681,11 @@ class _SharedMediaTabState extends State<SharedMediaTab>
           children.addAll(
             group.items.map(
               (i) => _ProfileVoiceTile(
+                key: ValueKey((
+                  i.chatId,
+                  i.dedupKey,
+                  (i.attachment as AudioAttachment).playbackUrl,
+                )),
                 item: i,
                 senderName: _resolveName(i.senderId),
                 sourceName: widget.sourceName,
@@ -1199,6 +1205,7 @@ class _ProfileVoiceTile extends StatefulWidget {
   final VoidCallback onGoTo;
 
   const _ProfileVoiceTile({
+    super.key,
     required this.item,
     required this.senderName,
     required this.sourceName,
@@ -1220,11 +1227,12 @@ class _ProfileVoiceTileState extends State<_ProfileVoiceTile> {
     super.initState();
     _player = VoiceAudioController(
       cacheName: VoiceAudioController.cacheNameFor(
+        chatId: widget.item.chatId,
         audioId: _audio.audioId,
         messageId: widget.item.messageId,
       ),
       resolveUrl: () async => _audio.playbackUrl,
-      userAgentProvider: () => api.session?.userAgent(),
+      userAgentProvider: () => api.voiceDownloadAgent(),
       fallbackDuration: Duration(milliseconds: _audio.duration ?? 0),
     );
     _player.failure.addListener(_onFailure);

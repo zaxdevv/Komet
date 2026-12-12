@@ -13,7 +13,7 @@ Map<String, String> videoRequestHeaders(
   Uri uri, {
   required String? sessionUserAgent,
 }) {
-  if (!_isAgentBound(uri)) return const {};
+  if (!requiresSessionAgent(uri)) return const {};
   final userAgent = sessionUserAgent?.trim();
   if (userAgent == null || userAgent.isEmpty) return const {};
   return {'User-Agent': cdnUserAgent(userAgent)};
@@ -33,7 +33,7 @@ const _fallbackProduct = 'OKMessages';
 final _androidToken = RegExp(r'\bandroid\b', caseSensitive: false);
 final _productToken = RegExp(r'^[^\s/()]+/[^\s()]+');
 
-bool _isAgentBound(Uri uri) {
+bool requiresSessionAgent(Uri uri) {
   if (uri.queryParameters.containsKey('srcAg')) return true;
   final host = uri.host.toLowerCase();
   return _agentBoundHosts.any(

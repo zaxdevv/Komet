@@ -1868,6 +1868,168 @@ abstract class AppLocalizations {
   /// **'Material You'**
   String get appearanceVisualStyleMaterialYou;
 
+  /// No description provided for @glassClassic.
+  ///
+  /// In en, this message translates to:
+  /// **'Classic'**
+  String get glassClassic;
+
+  /// No description provided for @glassMidnight.
+  ///
+  /// In en, this message translates to:
+  /// **'Graphite'**
+  String get glassMidnight;
+
+  /// No description provided for @glassGlacier.
+  ///
+  /// In en, this message translates to:
+  /// **'Ice'**
+  String get glassGlacier;
+
+  /// No description provided for @glassAurora.
+  ///
+  /// In en, this message translates to:
+  /// **'Aurora'**
+  String get glassAurora;
+
+  /// No description provided for @glassFast.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed'**
+  String get glassFast;
+
+  /// No description provided for @glassTint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tint'**
+  String get glassTint;
+
+  /// No description provided for @glassAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Match theme'**
+  String get glassAuto;
+
+  /// No description provided for @glassBlue.
+  ///
+  /// In en, this message translates to:
+  /// **'Blue'**
+  String get glassBlue;
+
+  /// No description provided for @glassMint.
+  ///
+  /// In en, this message translates to:
+  /// **'Mint'**
+  String get glassMint;
+
+  /// No description provided for @glassPurple.
+  ///
+  /// In en, this message translates to:
+  /// **'Violet'**
+  String get glassPurple;
+
+  /// No description provided for @glassPink.
+  ///
+  /// In en, this message translates to:
+  /// **'Pink'**
+  String get glassPink;
+
+  /// No description provided for @glassOrange.
+  ///
+  /// In en, this message translates to:
+  /// **'Amber'**
+  String get glassOrange;
+
+  /// No description provided for @glassOpacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Opacity'**
+  String get glassOpacity;
+
+  /// No description provided for @glassBlur.
+  ///
+  /// In en, this message translates to:
+  /// **'Blur'**
+  String get glassBlur;
+
+  /// No description provided for @glassLens.
+  ///
+  /// In en, this message translates to:
+  /// **'Lens'**
+  String get glassLens;
+
+  /// No description provided for @glassGlow.
+  ///
+  /// In en, this message translates to:
+  /// **'Highlights'**
+  String get glassGlow;
+
+  /// No description provided for @glassAdaptive.
+  ///
+  /// In en, this message translates to:
+  /// **'Reduce effects in chats'**
+  String get glassAdaptive;
+
+  /// No description provided for @glassScroll.
+  ///
+  /// In en, this message translates to:
+  /// **'While scrolling'**
+  String get glassScroll;
+
+  /// No description provided for @glassRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'When recording audio or video'**
+  String get glassRecord;
+
+  /// No description provided for @glassKeyboard.
+  ///
+  /// In en, this message translates to:
+  /// **'With the keyboard open'**
+  String get glassKeyboard;
+
+  /// No description provided for @glassCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy code'**
+  String get glassCopy;
+
+  /// No description provided for @glassPaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste code'**
+  String get glassPaste;
+
+  /// No description provided for @glassCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Style code copied'**
+  String get glassCopied;
+
+  /// No description provided for @glassApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Style applied'**
+  String get glassApplied;
+
+  /// No description provided for @glassInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'No Glass code in the clipboard'**
+  String get glassInvalid;
+
+  /// No description provided for @glassClipboardError.
+  ///
+  /// In en, this message translates to:
+  /// **'Clipboard is unavailable'**
+  String get glassClipboardError;
+
+  /// No description provided for @glassReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset glass settings'**
+  String get glassReset;
+
   /// No description provided for @appearanceVisualStyleGlossy.
   ///
   /// In en, this message translates to:

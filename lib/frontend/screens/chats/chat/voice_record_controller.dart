@@ -1,15 +1,19 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:path/path.dart' as p;
 import 'package:record/record.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../../../core/calls/audio_devices.dart';
 import '../../../../core/config/app_microphone.dart';
 import '../../../../core/media/opus_ogg_encoder.dart';
+import '../../../../core/media/voice_audio_controller.dart';
+import '../../../../core/storage/token_storage.dart';
 import '../../../../core/utils/haptics.dart';
 import '../../../../core/utils/screen_wake.dart';
 import '../../../../l10n/app_localizations.dart';
@@ -54,6 +58,20 @@ class VoiceRecordController {
 
   bool get busy => _starting || _stopping || _isRecording.value;
   bool _transcode = false;
+  String? _recordingPath;
+  int? _recordingAccount;
+  int? _recordingEpoch;
+  static Future<AndroidAudioSource>? _source;
+
+  static void warmUp() {
+    if (!Platform.isAndroid) return;
+    _source ??= _audioSource();
+    unawaited(OpusOggEncoder.ensureAvailable());
+  }
+
+  bool get _sameAccount =>
+      _recordingAccount == myId() &&
+      _recordingEpoch == TokenStorage.accountEpoch;
 
   ValueListenable<bool> get isRecording => _isRecording;
   ValueListenable<int> get elapsedMs => _elapsedMs;
@@ -119,6 +137,8 @@ class VoiceRecordController {
 
   Future<void> _start() async {
     if (_isRecording.value || myId() == 0) return;
+    _recordingAccount = myId();
+    _recordingEpoch = TokenStorage.accountEpoch;
     _stopRequested = false;
     final rec = _recorder ??= AudioRecorder();
     try {
@@ -144,13 +164,20 @@ class VoiceRecordController {
         _notify((l10n) => l10n.voiceRecordNoMicAccess);
         return;
       }
-      final dir = await getTemporaryDirectory();
-      final path =
-          '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.$ext';
+      final (dir, device, source) = await (
+        getTemporaryDirectory(),
+        _preferredInput(rec),
+        _source ??= _audioSource(),
+      ).wait;
+      if (_stopRequested || _disposed || !_sameAccount) return;
+      final nonce = Random.secure().nextInt(1 << 32);
+      final path = p.join(
+        dir.path,
+        'voice_${DateTime.now().microsecondsSinceEpoch}_$nonce.$ext',
+      );
       _amps.clear();
-      final device = await _preferredInput(rec);
-      final source = await _audioSource();
-      if (_stopRequested || _disposed) return;
+      VoiceAudioController.pauseActive();
+      _recordingPath = path;
       await rec.start(
         RecordConfig(
           encoder: encoder,
@@ -164,9 +191,10 @@ class VoiceRecordController {
         ),
         path: path,
       );
-      if (_disposed || !isMounted()) {
+      if (_disposed || !isMounted() || !_sameAccount || _stopRequested) {
+        _recordingPath = null;
         try {
-          await rec.stop();
+          await rec.cancel();
         } catch (_) {}
         return;
       }
@@ -192,11 +220,14 @@ class VoiceRecordController {
           _waveRev.value++;
         },
       );
-      if (_stopRequested) {
-        _stopRequested = false;
-        await stop(cancel: false);
-      }
     } catch (_) {
+      if (_recordingPath != null) {
+        _recordingPath = null;
+        _timer?.cancel();
+        try {
+          await rec.cancel();
+        } catch (_) {}
+      }
       if (_disposed) return;
       _isRecording.value = false;
       unawaited(ScreenWake.instance.release(this));
@@ -282,25 +313,27 @@ class VoiceRecordController {
     try {
       path = await rec.stop();
     } catch (_) {}
-    if (_disposed) return;
     final amps = List<double>.from(_amps);
     _amps.clear();
 
-    final shouldCancel = cancel || _cancelled || elapsed < minMs;
-    if (path == null && !shouldCancel) {
-      _notify((l10n) => l10n.voiceRecordEncodeFailed);
-      return;
-    }
-    if (shouldCancel || path == null) {
-      if (path != null) {
+    final shouldCancel =
+        _disposed || !_sameAccount || cancel || _cancelled || elapsed < minMs;
+    final expected = _recordingPath;
+    _recordingPath = null;
+    if (shouldCancel ||
+        expected == null ||
+        path == null ||
+        !p.equals(expected, path)) {
+      if (expected != null) {
         try {
-          await File(path).delete();
+          await File(expected).delete();
         } catch (_) {}
       }
+      if (!shouldCancel) _notify((l10n) => l10n.voiceRecordEncodeFailed);
       return;
     }
 
-    var file = File(path);
+    var file = File(expected);
     var durationMs = elapsed;
     if (_transcode) {
       final ogg = await _transcodeWavToOgg(file);
@@ -311,7 +344,7 @@ class VoiceRecordController {
       file = ogg.file;
       durationMs = ogg.durationMs;
     }
-    if (_disposed || !isMounted()) {
+    if (_disposed || !isMounted() || !_sameAccount) {
       try {
         await file.delete();
       } catch (_) {}

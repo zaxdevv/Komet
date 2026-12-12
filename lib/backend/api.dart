@@ -141,6 +141,25 @@ class Api {
   static const int _backgroundReconnectCapSec = 60;
 
   int get sessionEpoch => _sessionEpoch;
+  int get connectionGeneration => _connectGen;
+
+  Future<String?> voiceDownloadAgent() async {
+    final connection = _connectGen;
+    await waitForMediaSession();
+    if (_connectGen != connection) throw StateError('Соединение изменилось');
+    return _session?.userAgent();
+  }
+
+  Future<void> waitForMediaSession() async {
+    if (_sessionState == SessionState.disconnected ||
+        (!_willAuthenticate && _sessionState != SessionState.online)) {
+      throw StateError('Нет соединения');
+    }
+    await _loginGate.wait(ServerConfig.requestTimeout, 'Загрузка');
+    if (_sessionState != SessionState.online || _session == null) {
+      throw StateError('Вход не завершён');
+    }
+  }
 
   // Публичное API
 

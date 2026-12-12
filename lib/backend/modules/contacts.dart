@@ -695,15 +695,21 @@ class ContactsModule {
   /// Прогревает in-memory ContactCache из локальных контактов.
   /// Нужно вызывать на cold start: иначе кэш пуст до следующего логина.
   static Future<void> primeCacheFromDb(int accountId) async {
-    final contacts = await getContacts(accountId, includeDeleted: true);
-    for (final c in contacts) {
-      ContactCache.putPhone(c.id, c.phone);
-      final fullName = (c.lastName != null && c.lastName!.isNotEmpty)
-          ? '${c.firstName} ${c.lastName}'
-          : c.firstName;
-      if (fullName.isNotEmpty) ContactCache.put(c.id, fullName);
-      if (c.baseUrl != null && c.baseUrl!.isNotEmpty) {
-        ContactCache.putAvatar(c.id, c.baseUrl);
+    final rows = await AppDatabase.loadContacts(
+      accountId,
+      includeDeleted: true,
+      columns: const ['id', 'phone', 'first_name', 'last_name', 'base_url'],
+    );
+    for (final row in rows) {
+      final id = row['id'] as int;
+      ContactCache.putPhone(id, row['phone'] as int);
+      final first = row['first_name'] as String;
+      final last = row['last_name'] as String?;
+      final fullName = last == null || last.isEmpty ? first : '$first $last';
+      if (fullName.isNotEmpty) ContactCache.put(id, fullName);
+      final avatar = row['base_url'] as String?;
+      if (avatar != null && avatar.isNotEmpty) {
+        ContactCache.putAvatar(id, avatar);
       }
     }
   }

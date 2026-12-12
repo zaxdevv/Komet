@@ -1370,10 +1370,12 @@ class AppDatabase {
   static Future<List<Map<String, dynamic>>> loadContacts(
     int accountId, {
     bool includeDeleted = false,
+    List<String>? columns,
   }) async {
     final db = await _instance;
     return db.query(
       'contacts',
+      columns: columns,
       where: includeDeleted
           ? 'account_id = ?'
           : 'account_id = ? AND account_status = 0',
@@ -1587,6 +1589,32 @@ class AppDatabase {
       limit: limit,
       offset: offset,
     );
+  }
+
+  static Future<List<List<Map<String, dynamic>>>> loadRecentChats(
+    int accountId,
+    List<int> chatIds, {
+    required int limit,
+    required bool onlyVisible,
+  }) async {
+    final db = await _instance;
+    final batch = db.batch();
+    for (final id in chatIds) {
+      batch.query(
+        'messages',
+        where: onlyVisible
+            ? 'account_id = ? AND chat_id = ? AND deleted = 0'
+            : 'account_id = ? AND chat_id = ?',
+        whereArgs: [accountId, id],
+        orderBy: 'time DESC',
+        limit: limit,
+      );
+    }
+    final results = await batch.apply();
+    return [
+      for (final rows in results)
+        (rows as List).cast<Map<String, dynamic>>(),
+    ];
   }
 
   static Future<List<Map<String, dynamic>>> loadMessagesBefore(

@@ -62,11 +62,15 @@ void main() {
     expect(mediaCacheKindOf(gifCacheName(6)), MediaCacheKind.video);
     expect(mediaCacheKindOf(storyVideoCacheName(1, 2)), MediaCacheKind.video);
     expect(
-      mediaCacheKindOf(voiceCacheName(audioId: 7, messageId: '8')),
+      mediaCacheKindOf(
+        voiceCacheName(accountId: 1, chatId: 2, audioId: 7, messageId: '8'),
+      ),
       MediaCacheKind.voice,
     );
     expect(
-      mediaCacheKindOf(voiceCacheName(messageId: '-3')),
+      mediaCacheKindOf(
+        voiceCacheName(accountId: 1, chatId: 2, messageId: '-3'),
+      ),
       MediaCacheKind.voice,
     );
     expect(mediaCacheKindOf('12_track.ogg'), MediaCacheKind.file);

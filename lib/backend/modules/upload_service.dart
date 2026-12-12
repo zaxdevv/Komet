@@ -17,6 +17,7 @@ import '../../core/utils/media_cache_names.dart';
 import '../../main.dart' show api, fileUploader, messagesModule;
 import '../../models/attachment.dart';
 import '../../models/upload_bytes.dart';
+import '../api.dart';
 import 'chats.dart' show chats;
 import 'file_uploader.dart';
 import 'messages.dart';
@@ -111,6 +112,48 @@ class UploadCancelled implements Exception {
   String toString() => 'UploadCancelled';
 }
 
+class UploadSession {
+  UploadSession(this._api, this._accountId)
+    : _connection = _api.connectionGeneration,
+      _accountEpoch = TokenStorage.accountEpoch;
+
+  final Api _api;
+  final int _accountId;
+  final int _connection;
+  final int _accountEpoch;
+  Object? _session;
+  int? _sessionEpoch;
+
+  void _checkOwner() {
+    if (_connection != _api.connectionGeneration ||
+        _accountEpoch != TokenStorage.accountEpoch ||
+        TokenStorage.knownActiveAccountId != _accountId) {
+      throw const UploadFailure('account_changed');
+    }
+  }
+
+  Future<void> prepare(Completer<void> cancellation) async {
+    if (cancellation.isCompleted) throw const UploadCancelled();
+    _checkOwner();
+    await Future.any([_api.waitForMediaSession(), cancellation.future]);
+    if (cancellation.isCompleted) throw const UploadCancelled();
+    _checkOwner();
+    _session = _api.session;
+    _sessionEpoch = _api.sessionEpoch;
+    ensureCurrent();
+  }
+
+  void ensureCurrent() {
+    _checkOwner();
+    if (_session == null ||
+        _api.state != SessionState.online ||
+        !identical(_api.session, _session) ||
+        _api.sessionEpoch != _sessionEpoch) {
+      throw const UploadFailure('account_changed');
+    }
+  }
+}
+
 // #***! одна задача, slots это сколько файлов внутри
 class UploadJob {
   UploadJob._({
@@ -125,9 +168,7 @@ class UploadJob {
     this.scheduledTime,
     this.encryptedPayload = false,
   }) : _placeholder = placeholder,
-       _session = api.session,
-       _sessionEpoch = api.sessionEpoch,
-       _accountEpoch = TokenStorage.accountEpoch,
+       _uploadSession = UploadSession(api, accountId),
        _slots = slots < 1 ? 1 : slots,
        _sent = List<int>.filled(slots < 1 ? 1 : slots, 0),
        _total = List<int>.filled(slots < 1 ? 1 : slots, 0),
@@ -150,17 +191,11 @@ class UploadJob {
   CachedMessage? get placeholder => _placeholder;
   final int? scheduledTime;
   final bool encryptedPayload;
-  final Object? _session;
-  final int _sessionEpoch;
-  final int _accountEpoch;
+  final UploadSession _uploadSession;
 
   void ensureSendAllowed() {
-    if (_session == null ||
-        !identical(api.session, _session) ||
-        api.sessionEpoch != _sessionEpoch ||
-        TokenStorage.accountEpoch != _accountEpoch) {
-      throw const UploadFailure('account_changed');
-    }
+    if (isCancelled) throw const UploadCancelled();
+    _uploadSession.ensureCurrent();
     OutgoingMessagePolicy.requireSupported(
       accountId,
       chatId,
@@ -601,7 +636,12 @@ class UploadService {
               ?.whereType<VideoAttachment>()
               .firstOrNull;
           final name = audio != null
-              ? voiceCacheName(audioId: audio.audioId, messageId: real.id)
+              ? voiceCacheName(
+                  accountId: accountId,
+                  chatId: chatId,
+                  audioId: audio.audioId,
+                  messageId: real.id,
+                )
               : video != null
               ? videoCacheName(video, real.id)
               : null;
@@ -779,6 +819,7 @@ class UploadService {
       if (activeAccount != job.accountId) {
         throw const UploadFailure('account_changed');
       }
+      await job._uploadSession.prepare(job._cancelSignal);
       job.ensureSendAllowed();
       // #***! для отложенного null это нормально, оно уйдёт позже
       final work = upload(job);

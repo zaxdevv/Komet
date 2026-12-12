@@ -127,7 +127,7 @@ class GlossyPill extends StatelessWidget {
       valueListenable: AppVisualStyle.current,
       builder: (context, style, _) {
         if (style == VisualStyle.materialYou) return _flat(context);
-        if (liquid && LiquidGlass.isSupported) return _liquid(context);
+        if (liquid) return _liquid(context);
         return ValueListenableBuilder<bool>(
           valueListenable: AppPillGradient.current,
           builder: (context, gradient, _) => _glossy(context, gradient),
@@ -163,7 +163,8 @@ class GlossyPill extends StatelessWidget {
         ),
         child: LiquidGlassSurface(
           borderRadius: borderRadius,
-          tint: dark ? base : Colors.transparent,
+          tint: dark || !LiquidGlass.isSupported ? base : Colors.transparent,
+          backdropKey: backdropKey,
           child: _inert
               ? content
               : Material(

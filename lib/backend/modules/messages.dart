@@ -60,12 +60,13 @@ class ContactCache {
 
   // #***! запись с отложенным сохранением
   static void put(int id, String name) {
+    if (_nameCache[id] == name) return;
     _nameCache[id] = name;
     _scheduleSave();
   }
 
   static void putAvatar(int id, String? baseUrl) {
-    if (baseUrl != null) {
+    if (baseUrl != null && _avatarCache[id] != baseUrl) {
       _avatarCache[id] = baseUrl;
       _scheduleSave();
     }
@@ -73,7 +74,8 @@ class ContactCache {
 
   static void putOptions(int id, Set<String> opts, {bool notify = true}) {
     final before = _optionsCache[id];
-    _optionsCache[id] = opts;
+    if (setEquals(before, opts)) return;
+    _optionsCache[id] = Set.unmodifiable(opts);
     final changed =
         before == null ||
         before.contains('OFFICIAL') != opts.contains('OFFICIAL');
@@ -120,8 +122,10 @@ class ContactCache {
 
   // #***! сохранение откладываем, при синхре сюда пишут сотни раз
   static void _scheduleSave() {
-    _saveTimer?.cancel();
-    _saveTimer = Timer(const Duration(seconds: 3), () => unawaited(_save()));
+    _saveTimer ??= Timer(const Duration(seconds: 3), () {
+      _saveTimer = null;
+      unawaited(_save());
+    });
   }
 
   static Future<void> _save() async {

@@ -93,9 +93,16 @@ void main() {
 
   test('ключ кэша голосового общий для пузыря и сохранения', () {
     expect(
-      VoiceAudioController.cacheNameFor(audioId: 42, messageId: '1001'),
-      '42.ogg',
+      VoiceAudioController.cacheNameFor(
+        chatId: 2,
+        audioId: 42,
+        messageId: '1001',
+      ),
+      'voice_0_2_1001_42.ogg',
     );
-    expect(VoiceAudioController.cacheNameFor(messageId: '1001'), '1001.ogg');
+    expect(
+      VoiceAudioController.cacheNameFor(chatId: 2, messageId: '1001'),
+      'voice_0_2_1001_0.ogg',
+    );
   });
 }

@@ -111,6 +111,7 @@ import 'chat/view/chat_body_layout.dart';
 import 'chat/view/chat_drop_zone.dart';
 import 'chat/view/shimmer_loading.dart';
 import '../../../core/config/app_visual_style.dart';
+import '../../widgets/glass_activity.dart';
 import '../../../core/config/app_chat_chrome.dart';
 import 'package:komet/core/config/app_composer_background.dart';
 import 'package:komet/core/config/app_composer_style.dart';
@@ -728,6 +729,9 @@ class _ChatScreenState extends State<ChatScreen>
       unawaited(PushService.clearChatNotification(widget.chatId));
     }
     if (!_commentsMode && !widget.preview) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) VoiceRecordController.warmUp();
+      });
       unawaited(NotificationBridge.instance.pushActiveChat(widget.chatId));
     }
     unawaited(
@@ -1000,10 +1004,10 @@ class _ChatScreenState extends State<ChatScreen>
     if (_commentsMode) return;
     final accountId = TokenStorage.knownActiveAccountId;
     if (accountId == null || accountId == 0) return;
+    _myId = accountId;
     final cached = chats.cachedChat(accountId, widget.chatId);
     if (cached == null) return;
     _primedChat = true;
-    _myId = accountId;
     chat = cached.chat;
     if (widget.chatType == 'CHANNEL') _previewChat = !cached.inList;
     if (widget.chatType == 'DIALOG') {
@@ -1779,6 +1783,7 @@ class _ChatScreenState extends State<ChatScreen>
     final url = audio?.playbackUrl;
     if (audio == null || url == null) return;
     final cacheName = VoiceAudioController.cacheNameFor(
+      chatId: message.forwardedAttachment?.originalChatId ?? message.chatId,
       audioId: audio.audioId,
       messageId: message.forwardedAttachment?.originalMessageId ?? message.id,
     );
@@ -5105,7 +5110,10 @@ class _ChatScreenState extends State<ChatScreen>
             _clearSelection();
           }
         },
-        child: child!,
+        child: GlassActivity(
+          recording: _note.isRecording.value || _voiceRec.isRecording.value,
+          child: child!,
+        ),
       ),
       child: AnimatedBuilder(
         animation: _stickers.layout,

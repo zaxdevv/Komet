@@ -130,7 +130,7 @@ class SlidingPillNav extends StatelessWidget {
                   glossy: true,
                   gradient: gradient,
                   frost: NavPillMaterial.isFrost(navStyle),
-                  liquid: NavPillMaterial.isLiquid(navStyle),
+                  liquid: NavPillMaterial.resolve(navStyle) == NavPillStyle.liquidGlass,
                 ),
               ),
         );
