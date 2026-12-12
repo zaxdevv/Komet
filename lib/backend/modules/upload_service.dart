@@ -12,6 +12,8 @@ import '../../core/media/gallery_source.dart';
 import '../../core/media/image_optimizer.dart';
 import '../../core/storage/app_database.dart';
 import '../../core/utils/logger.dart';
+import '../../core/utils/media_cache.dart';
+import '../../core/utils/media_cache_names.dart';
 import '../../main.dart' show api, fileUploader, messagesModule;
 import '../../models/attachment.dart';
 import '../../models/upload_bytes.dart';
@@ -560,23 +562,53 @@ class UploadService {
       (job) async {
         var delivered = false;
         try {
-          final info = await requestUpload(job.ensureSendAllowed);
-          if (info == null || info.url.isEmpty) {
-            throw const UploadFailure('no_upload_url');
+          if (await file.length() == 0)
+            throw const UploadFailure('empty_recording');
+          String? token;
+          for (var attempt = 0; attempt < 2; attempt++) {
+            if (attempt > 0) {
+              await Future.delayed(const Duration(milliseconds: 650));
+            }
+            job.ensureSendAllowed();
+            final info = await requestUpload(job.ensureSendAllowed);
+            if (info == null || info.url.isEmpty || info.token.isEmpty)
+              continue;
+            job.ensureSendAllowed();
+            final ok = await fileUploader.uploadMediaFile(
+              Uri.parse(info.url),
+              file,
+              onProgress: (sent, total) => job.report(0, sent, total),
+              cancel: job.cancelled,
+            );
+            if (ok) {
+              token = info.token;
+              break;
+            }
           }
           job.ensureSendAllowed();
-          final ok = await fileUploader.uploadMediaFile(
-            Uri.parse(info.url),
-            file,
-            onProgress: (sent, total) => job.report(0, sent, total),
-            cancel: job.cancelled,
-          );
-          if (!ok) throw const UploadFailure('upload_failed');
+          if (token == null) throw const UploadFailure('upload_failed');
           job.markUploaded();
-          final sent = await send(info.token, job.ensureSendAllowed);
+          final sent = await send(token, job.ensureSendAllowed);
           if (sent == null) return null;
           delivered = true;
-          return CachedMessage.fromPushPayload(accountId, chatId, sent);
+          final real = CachedMessage.fromPushPayload(accountId, chatId, sent);
+          final audio = real.attachments
+              ?.whereType<AudioAttachment>()
+              .firstOrNull;
+          final video = real.attachments
+              ?.whereType<VideoAttachment>()
+              .firstOrNull;
+          final name = audio != null
+              ? voiceCacheName(audioId: audio.audioId, messageId: real.id)
+              : video != null
+              ? videoCacheName(video, real.id)
+              : null;
+          if (name != null) {
+            try {
+              await MediaCache.storeRecording(name, file);
+            } catch (_) {}
+          }
+          return real;
         } finally {
           if (delivered || job.isCancelled) {
             try {

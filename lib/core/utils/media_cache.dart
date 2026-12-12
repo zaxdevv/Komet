@@ -74,8 +74,19 @@ class MediaCache {
   /// Кладёт [name] в закреплённую часть кэша — копией готового [source]
   /// либо загрузкой [url]. Возвращает закреплённый файл.
   static Future<File?> keep(String name, {File? source, String? url}) async {
-    final pinned = keptName(name);
-    final ready = await existing(pinned);
+    return _storeLocal(keptName(name), source, pinned: true, url: url);
+  }
+
+  static Future<File?> storeRecording(String name, File source) =>
+      _storeLocal(name, source, pinned: false);
+
+  static Future<File?> _storeLocal(
+    String name,
+    File? source, {
+    required bool pinned,
+    String? url,
+  }) async {
+    final ready = await existing(name);
     if (ready != null) return ready;
     if (source != null) {
       try {
@@ -88,11 +99,16 @@ class MediaCache {
           final part = await source.copy(p.join(staging.path, 'content.part'));
           return await _mutate(() async {
             if (generation != _generation ||
-                !await _pinnedFits(pinned, await part.length())) {
+                (pinned
+                    ? !await _pinnedFits(name, length)
+                    : maxBytes > 0 && length > maxBytes)) {
               return null;
             }
-            final target = await part.rename((await fileFor(pinned)).path);
-            _markPresent(pinned, true);
+            final target = await part.rename((await fileFor(name)).path);
+            _markPresent(name, true);
+            if (!pinned) {
+              CacheJanitor.instance.noteWrite(CacheStore.media, length);
+            }
             return target;
           });
         } finally {
@@ -103,7 +119,7 @@ class MediaCache {
       }
     }
     if (url == null || url.isEmpty) return null;
-    return getOrDownload(pinned, url);
+    return getOrDownload(name, url);
   }
 
   /// Путь к кэш-файлу с именем [name] (файл может ещё не существовать).

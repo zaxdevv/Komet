@@ -44,9 +44,13 @@ class VoiceRecordController {
   final List<double> _amps = [];
   Timer? _timer;
   StreamSubscription<Amplitude>? _ampSub;
-  String? _path;
   bool _cancelled = false;
   bool _stopRequested = false;
+  bool _starting = false;
+  bool _stopping = false;
+  bool _disposed = false;
+
+  bool get busy => _starting || _stopping || _isRecording.value;
   bool _transcode = false;
 
   ValueListenable<bool> get isRecording => _isRecording;
@@ -84,6 +88,17 @@ class VoiceRecordController {
   }
 
   Future<void> start() async {
+    if (_disposed || busy) return;
+    _starting = true;
+    _cancelled = false;
+    try {
+      await _start();
+    } finally {
+      _starting = false;
+    }
+  }
+
+  Future<void> _start() async {
     if (_isRecording.value || myId() == 0) return;
     _stopRequested = false;
     final rec = _recorder ??= AudioRecorder();
@@ -114,8 +129,7 @@ class VoiceRecordController {
       final path =
           '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.$ext';
       _amps.clear();
-      _cancelled = false;
-      _path = path;
+      if (_stopRequested || _disposed) return;
       await rec.start(
         RecordConfig(
           encoder: encoder,
@@ -125,7 +139,7 @@ class VoiceRecordController {
         ),
         path: path,
       );
-      if (!isMounted()) {
+      if (_disposed || !isMounted()) {
         try {
           await rec.stop();
         } catch (_) {}
@@ -158,6 +172,7 @@ class VoiceRecordController {
         await stop(cancel: false);
       }
     } catch (_) {
+      if (_disposed) return;
       _isRecording.value = false;
       unawaited(ScreenWake.instance.release(this));
       _notify((l10n) => l10n.voiceRecordStartFailed);
@@ -192,10 +207,23 @@ class VoiceRecordController {
   }
 
   Future<void> stop({required bool cancel}) async {
+    if (_disposed || _stopping) return;
     if (!_isRecording.value) {
-      _stopRequested = true;
+      if (_starting) {
+        _stopRequested = true;
+        _cancelled |= cancel;
+      }
       return;
     }
+    _stopping = true;
+    try {
+      await _finish(cancel);
+    } finally {
+      _stopping = false;
+    }
+  }
+
+  Future<void> _finish(bool cancel) async {
     final rec = _recorder;
     if (rec == null) {
       _isRecording.value = false;
@@ -207,6 +235,7 @@ class VoiceRecordController {
     _timer = null;
     await _ampSub?.cancel();
     _ampSub = null;
+    if (_disposed) return;
     _stopwatch.stop();
     final elapsed = _stopwatch.elapsedMilliseconds;
     _isRecording.value = false;
@@ -220,11 +249,15 @@ class VoiceRecordController {
     try {
       path = await rec.stop();
     } catch (_) {}
-    path ??= _path;
+    if (_disposed) return;
     final amps = List<double>.from(_amps);
     _amps.clear();
 
     final shouldCancel = cancel || _cancelled || elapsed < minMs;
+    if (path == null && !shouldCancel) {
+      _notify((l10n) => l10n.voiceRecordEncodeFailed);
+      return;
+    }
     if (shouldCancel || path == null) {
       if (path != null) {
         try {
@@ -270,6 +303,7 @@ class VoiceRecordController {
   }
 
   void dispose() {
+    _disposed = true;
     unawaited(ScreenWake.instance.release(this));
     _timer?.cancel();
     _ampSub?.cancel();

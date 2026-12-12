@@ -45,6 +45,21 @@ void main() {
     AppCacheLimit.current.value = AppCacheLimit.defaultValue;
     await temp.delete(recursive: true);
   });
+  test('sent recording survives source cleanup and respects quota', () async {
+    final source = File(temp.path + '/note');
+    await source.writeAsBytes([1, 2, 3]);
+    await MediaCache.storeRecording('42.ogg', source);
+    await source.delete();
+    expect(await (await MediaCache.existing('42.ogg'))!.readAsBytes(), [
+      1,
+      2,
+      3,
+    ]);
+    expect(MediaCache.presence('42.ogg').value, isTrue);
+    await source.writeAsBytes(List.filled(12, 0));
+    expect(await MediaCache.storeRecording('video_42.mp4', source), isNull);
+    expect(await MediaCache.existing('video_42.mp4'), isNull);
+  });
   test(
     'rejects a file larger than the cache quota without a dangling path',
     () async {

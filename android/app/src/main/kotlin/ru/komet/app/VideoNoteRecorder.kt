@@ -391,6 +391,7 @@ class VideoNoteRecorder(
         } else {
             @Suppress("DEPRECATION") MediaRecorder()
         }
+        recorder = rec
         rec.setAudioSource(MediaRecorder.AudioSource.MIC)
         rec.setVideoSource(MediaRecorder.VideoSource.SURFACE)
         rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
@@ -414,7 +415,6 @@ class VideoNoteRecorder(
         }
         rec.setOutputFile(path)
         rec.prepare()
-        recorder = rec
         recorderSurface = rec.surface
     }
 
@@ -521,15 +521,17 @@ class VideoNoteRecorder(
             glHandler!!.post {
                 try {
                     recordWindow = WindowSurface(egl!!, recSurface, egl!!.recordConfig)
-                    recorder?.start()
+                    checkNotNull(recorder).start()
                     recording = true
                     result.success(null)
                 } catch (e: Exception) {
+                    releaseRecording(true)
                     Log.e(tag, "record window failed", e)
                     result.error("START_FAILED", e.message, null)
                 }
             }
         } catch (e: Exception) {
+            releaseRecording(true)
             Log.e(tag, "start failed", e)
             result.error("START_FAILED", e.message, null)
         }
@@ -541,52 +543,28 @@ class VideoNoteRecorder(
         }
         recording = false
         glHandler!!.post {
+            val path = outputPath
             try {
-                recordWindow?.release()
-                recordWindow = null
-            } catch (_: Exception) {}
-            try {
-                try {
-                    recorder?.stop()
-                } catch (e: Exception) {
-                    Log.w(tag, "recorder.stop: ${e.message}")
-                }
-                recorder?.reset(); recorder?.release(); recorder = null
-                recorderSurface = null
-                outputPath?.let { stripVideoEditList(it) }
-                result.success(outputPath)
+                checkNotNull(recorder).stop()
+                VideoNoteMp4.prepare(File(checkNotNull(path)))
+                releaseRecording(false)
+                result.success(path)
             } catch (e: Exception) {
-                Log.e(tag, "stop failed", e)
+                releaseRecording(true)
                 result.error("STOP_FAILED", e.message, null)
             }
         }
     }
 
-    // MediaRecorder добавляет на видео-трек edit list (edts/elst) из-за
-    // B-кадров — серверный валидатор такие файлы отвергает (у клиента видео без
-    // edit list). Переименовываем бокс edts→free (тот же размер, ничего не
-    // сдвигается, парсеры пропускают free) — edit list исчезает без перекода.
-    private fun stripVideoEditList(path: String) {
-        try {
-            val f = java.io.RandomAccessFile(path, "rw")
-            val scan = minOf(f.length(), 65536L).toInt()
-            val buf = ByteArray(scan)
-            f.seek(0); f.readFully(buf)
-            var i = 0
-            while (i + 8 <= scan) {
-                if (buf[i] == 0x65.toByte() && buf[i + 1] == 0x64.toByte() &&
-                    buf[i + 2] == 0x74.toByte() && buf[i + 3] == 0x73.toByte()
-                ) {
-                    f.seek(i.toLong())
-                    f.write(byteArrayOf(0x66, 0x72, 0x65, 0x65))
-                    Log.i(tag, "stripped video edit list at $i")
-                }
-                i++
-            }
-            f.close()
-        } catch (e: Exception) {
-            Log.w(tag, "stripEditList: ${e.message}")
-        }
+    private fun releaseRecording(discard: Boolean) {
+        runCatching { recordWindow?.release() }
+        recordWindow = null
+        runCatching { recorder?.release() }
+        recorder = null
+        runCatching { recorderSurface?.release() }
+        recorderSurface = null
+        if (discard) outputPath?.let { File(it).delete() }
+        outputPath = null
     }
 
     fun dispose() {
@@ -594,9 +572,7 @@ class VideoNoteRecorder(
         try { session?.close() } catch (_: Exception) {}
         session = null
         glHandler?.post {
-            try { recordWindow?.release() } catch (_: Exception) {}
-            try { recorder?.reset(); recorder?.release() } catch (_: Exception) {}
-            recorder = null
+            releaseRecording(true)
             try { camTexture?.release() } catch (_: Exception) {}
             try { camInputSurface?.release() } catch (_: Exception) {}
             try { previewWindow?.release() } catch (_: Exception) {}

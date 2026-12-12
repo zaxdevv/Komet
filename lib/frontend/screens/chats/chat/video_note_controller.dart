@@ -55,6 +55,11 @@ class VideoNoteController {
   Timer? _timer;
   bool _cancelled = false;
   bool _stopRequested = false;
+  bool _starting = false;
+  bool _stopping = false;
+  bool _disposed = false;
+
+  bool get busy => _starting || _stopping || _isRecording.value;
   bool? _frontOverride;
   bool _switchingCamera = false;
 
@@ -84,6 +89,7 @@ class VideoNoteController {
   }
 
   Future<void> toggleMode() async {
+    if (busy || _disposed || _initializing != null) return;
     final toVideo = !_videoNoteMode.value;
     _videoNoteMode.value = toVideo;
     Haptics.tap();
@@ -96,7 +102,12 @@ class VideoNoteController {
 
   bool get _stub => !_rec.isAvailable;
 
-  Future<void> _initCamera() async {
+  Future<void>? _initializing;
+
+  Future<void> _initCamera() =>
+      _initializing ??= _openCamera().whenComplete(() => _initializing = null);
+
+  Future<void> _openCamera() async {
     unawaited(AssetLottie(_flashIcon).load());
     if (_stub) {
       _camReady.value = true;
@@ -106,6 +117,7 @@ class VideoNoteController {
     }
     if (_rec.textureId != null) return;
     final access = await _rec.requestAccess();
+    if (_disposed || !_videoNoteMode.value) return;
     if (!access.granted) {
       _videoNoteMode.value = false;
       _notify((l10n) => _accessMessage(l10n, access));
@@ -120,6 +132,10 @@ class VideoNoteController {
         size: AppVideoNoteResolution.current.value,
         fps: AppVideoNoteFps.current.value,
       );
+      if (_disposed) {
+        await _rec.dispose();
+        return;
+      }
       if (!ok) {
         _videoNoteMode.value = false;
         _notify((l10n) => l10n.videoNoteCameraUnavailable);
@@ -133,6 +149,7 @@ class VideoNoteController {
       _camReady.value = true;
       unawaited(ScreenWake.instance.acquire(this));
     } catch (e) {
+      if (_disposed) return;
       logger.w('initNoteCamera: $e');
       await _disposeCamera();
       _videoNoteMode.value = false;
@@ -176,15 +193,26 @@ class VideoNoteController {
   }
 
   Future<void> start() async {
+    if (_disposed || busy) return;
+    _starting = true;
+    _cancelled = false;
+    try {
+      await _start();
+    } finally {
+      _starting = false;
+    }
+  }
+
+  Future<void> _start() async {
     if (_isRecording.value) return;
     _stopRequested = false;
     if (!_stub && _rec.textureId == null) {
       await _initCamera();
-      if (_rec.textureId == null) return;
+      if (_disposed || _stopRequested || _rec.textureId == null) return;
     }
     try {
       if (!_stub) await _rec.start();
-      if (!isMounted()) {
+      if (_disposed || !isMounted()) {
         if (!_stub) await _rec.stop();
         return;
       }
@@ -195,7 +223,6 @@ class VideoNoteController {
       _cancelDrag.value = 0;
       _lockDrag.value = 0;
       _locked.value = false;
-      _cancelled = false;
       _isRecording.value = true;
       FocusManager.instance.primaryFocus?.unfocus();
       Haptics.send();
@@ -209,6 +236,7 @@ class VideoNoteController {
         await stop(cancel: false);
       }
     } catch (e) {
+      if (_disposed) return;
       logger.w('startNoteRecording: $e');
       _isRecording.value = false;
       _notify((l10n) => _failureMessage(l10n, e, l10n.videoNoteStartFailed));
@@ -277,10 +305,23 @@ class VideoNoteController {
   }
 
   Future<void> stop({required bool cancel}) async {
+    if (_disposed || _stopping) return;
     if (!_isRecording.value) {
-      _stopRequested = true;
+      if (_starting) {
+        _stopRequested = true;
+        _cancelled |= cancel;
+      }
       return;
     }
+    _stopping = true;
+    try {
+      await _finish(cancel);
+    } finally {
+      _stopping = false;
+    }
+  }
+
+  Future<void> _finish(bool cancel) async {
     _timer?.cancel();
     _timer = null;
     _stopwatch.stop();
@@ -304,12 +345,12 @@ class VideoNoteController {
       logger.w('stopNoteRecording: $e');
     }
 
-    if (shouldCancel || path == null) {
+    if (_disposed || shouldCancel || path == null) {
       if (path != null) {
         try {
           await File(path).delete();
         } catch (_) {}
-      } else if (!shouldCancel) {
+      } else if (!_disposed && !shouldCancel) {
         _notify((l10n) => l10n.videoNoteSaveFailed);
       }
       return;
@@ -319,6 +360,7 @@ class VideoNoteController {
   }
 
   void dispose() {
+    _disposed = true;
     unawaited(ScreenWake.instance.release(this));
     _timer?.cancel();
     _rec.dispose();

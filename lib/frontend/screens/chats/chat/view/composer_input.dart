@@ -183,7 +183,11 @@ class ComposerInputBar extends StatelessWidget {
                       width: _controlSize,
                       height: _controlSize,
                       child: Center(
-                        child: Icon(Symbols.apps, color: cs.onPrimary, size: 24),
+                        child: Icon(
+                          Symbols.apps,
+                          color: cs.onPrimary,
+                          size: 24,
+                        ),
                       ),
                     ),
                   ),
@@ -515,12 +519,24 @@ class ComposerInputBar extends StatelessWidget {
                                                   !sendMode && !forceSend;
                                               return GestureDetector(
                                                 onTap: voiceEnabled
-                                                    ? note.toggleMode
+                                                    ? () {
+                                                        if (!voiceRec.busy) {
+                                                          note.toggleMode();
+                                                        }
+                                                      }
                                                     : null,
                                                 onLongPressStart: voiceEnabled
-                                                    ? (_) => videoMode
-                                                          ? note.start()
-                                                          : voiceRec.start()
+                                                    ? (_) {
+                                                        if (note.busy ||
+                                                            voiceRec.busy) {
+                                                          return;
+                                                        }
+                                                        if (videoMode) {
+                                                          note.start();
+                                                        } else {
+                                                          voiceRec.start();
+                                                        }
+                                                      }
                                                     : null,
                                                 onLongPressMoveUpdate:
                                                     voiceEnabled
@@ -531,6 +547,25 @@ class ComposerInputBar extends StatelessWidget {
                                                           : voiceRec.handleDrag(
                                                               d.offsetFromOrigin,
                                                             )
+                                                    : null,
+                                                onLongPressCancel: voiceEnabled
+                                                    ? () {
+                                                        if (videoMode &&
+                                                            !note
+                                                                .locked
+                                                                .value) {
+                                                          note.stop(
+                                                            cancel: true,
+                                                          );
+                                                        } else if (!videoMode &&
+                                                            !voiceRec
+                                                                .locked
+                                                                .value) {
+                                                          voiceRec.stop(
+                                                            cancel: true,
+                                                          );
+                                                        }
+                                                      }
                                                     : null,
                                                 onLongPressEnd: voiceEnabled
                                                     ? (_) => videoMode

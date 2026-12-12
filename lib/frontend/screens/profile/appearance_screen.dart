@@ -183,27 +183,27 @@ class _VisualStyleCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    SegmentedButton<bool>(
-                      showSelectedIcon: false,
-                      segments: [
-                        ButtonSegment(
-                          value: true,
-                          label: Text(l10n.appearanceVisualStyleGlossy),
-                        ),
-                        ButtonSegment(
-                          value: false,
-                          label: Text(l10n.appearanceVisualStyleMaterialYou),
-                        ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        for (final style in VisualStyle.values)
+                          ChoiceChip(
+                            selected: current == style,
+                            label: Text(switch (style) {
+                              VisualStyle.glossy =>
+                                l10n.appearanceVisualStyleGlossy,
+                              VisualStyle.materialYou =>
+                                l10n.appearanceVisualStyleMaterialYou,
+                              VisualStyle.liquidGlass => 'Liquid Glass',
+                            }),
+                            onSelected: (selected) {
+                              if (!selected) return;
+                              Haptics.selection();
+                              AppVisualStyle.save(style);
+                            },
+                          ),
                       ],
-                      selected: {glossy},
-                      onSelectionChanged: (set) {
-                        Haptics.selection();
-                        AppVisualStyle.save(
-                          set.first
-                              ? VisualStyle.glossy
-                              : VisualStyle.materialYou,
-                        );
-                      },
                     ),
                   ],
                 ),

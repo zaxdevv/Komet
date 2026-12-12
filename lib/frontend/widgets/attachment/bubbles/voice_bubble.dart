@@ -101,7 +101,11 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
     _audio.failure.addListener(_onFailure);
     TranscriptionCache.listen(_sourceMessageId, _onTranscriptionPush);
     _adoptCachedTranscription();
-    if (KometSettings.autoDownloadVoice.value) unawaited(_audio.prefetch());
+    if (!_uploading &&
+        widget.url.isNotEmpty &&
+        KometSettings.autoDownloadVoice.value) {
+      unawaited(_audio.prefetch());
+    }
   }
 
   @override
@@ -202,10 +206,7 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
         ),
         style: TextStyle(color: dim, fontSize: 10),
       ),
-      if (widget.showsStatus) ...[
-        const SizedBox(width: 2),
-        _buildStatusIcon(),
-      ],
+      if (widget.showsStatus) ...[const SizedBox(width: 2), _buildStatusIcon()],
       if (widget.deleted) ...[
         const SizedBox(width: 2),
         Icon(Symbols.delete, size: 13, color: dim),

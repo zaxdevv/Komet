@@ -2657,10 +2657,10 @@ class _ChatScreenState extends State<ChatScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
-      if (_voiceRec.isRecording.value) {
+      if (_voiceRec.busy) {
         unawaited(_voiceRec.stop(cancel: true));
       }
-      if (_note.isRecording.value) {
+      if (_note.busy) {
         unawaited(_note.stop(cancel: true));
       }
     }
@@ -5079,9 +5079,13 @@ class _ChatScreenState extends State<ChatScreen>
         _search.searchMode,
         _textSelection,
         _stickers.showPanel,
+        _note.isRecording,
+        _voiceRec.isRecording,
       ]),
       builder: (context, child) => PopScope(
         canPop:
+            !_note.isRecording.value &&
+            !_voiceRec.isRecording.value &&
             _selectedIds.value.isEmpty &&
             !_search.searchMode.value &&
             _textSelection.value == null &&
@@ -5091,6 +5095,7 @@ class _ChatScreenState extends State<ChatScreen>
             _captureScrollPoint();
             return;
           }
+          if (_note.isRecording.value || _voiceRec.isRecording.value) return;
           if (_stickerPanelHoldsBack) {
             if (_stickers.searching.value) {
               _stickers.searching.value = false;

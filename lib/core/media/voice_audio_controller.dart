@@ -112,7 +112,10 @@ class VoiceAudioController {
   // #***! запуск с текущей позиции
   Future<void> play() async {
     if (_disposed) return;
-    if (!await _ensureLoaded()) return;
+    if (!await _ensureLoaded()) {
+      if (!_disposed) failure.value = VoiceAudioFailure.download;
+      return;
+    }
     if (_disposed) return;
 
     if (_active != this) {
@@ -210,6 +213,7 @@ class VoiceAudioController {
     _disposePlayer();
     if (resume) await _startAt(position.value);
   }
+
   Future<void> prefetch() async {
     await _prefetchSlots.acquire();
     try {
@@ -258,15 +262,11 @@ class VoiceAudioController {
         }
       }
       if (_disposed) return;
-      if (file == null) {
-        failure.value = VoiceAudioFailure.download;
-        return;
-      }
+      if (file == null) return;
       _file = file;
       await _buildIndex(file);
     } catch (e) {
       logger.w('VoiceAudioController._load($cacheName): $e');
-      if (!_disposed) failure.value = VoiceAudioFailure.download;
     }
   }
 

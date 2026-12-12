@@ -1712,8 +1712,7 @@ class MessageBubble extends StatelessWidget {
   }
 
   Widget _buildCommentsFooter(BuildContext context, ColorScheme cs) {
-    final label =
-        commentsLabel ?? AppLocalizations.of(context)!.commentsTitle;
+    final label = commentsLabel ?? AppLocalizations.of(context)!.commentsTitle;
     final accent = _outgoing ? cs.onPrimaryContainer : cs.primary;
     return Material(
       color: Colors.transparent,
@@ -1808,15 +1807,13 @@ class MessageBubble extends StatelessWidget {
     const outer = Radius.circular(14);
     const inner = Radius.circular(4);
     bool has(int r, int c) =>
-        r >= 0 &&
-        r < rows.length &&
-        c >= 0 &&
-        c < rows[r].length;
+        r >= 0 && r < rows.length && c >= 0 && c < rows[r].length;
     Radius corner(bool vertical, bool horizontal) {
       final vNeighbor = has(row + (vertical ? -1 : 1), col);
       final hNeighbor = has(row, col + (horizontal ? -1 : 1));
       return vNeighbor || hNeighbor ? inner : outer;
     }
+
     return BorderRadius.only(
       topLeft: corner(true, true),
       topRight: corner(true, false),
@@ -2802,6 +2799,7 @@ class MessageBubble extends StatelessWidget {
     final cachedTranscription = TranscriptionCache.get(ctx.sourceMessageId);
 
     return VoiceMessageBubble(
+      key: ValueKey((ctx.sourceMessageId, audio?.audioId, url)),
       duration: duration,
       url: url,
       textColor: ctx.text,
