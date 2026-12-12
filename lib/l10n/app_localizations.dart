@@ -9248,6 +9248,42 @@ abstract class AppLocalizations {
   /// **'Close the mini app?'**
   String get webAppScreenCloseConfirm;
 
+  /// No description provided for @codesMobileIdTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Link this device?'**
+  String get codesMobileIdTitle;
+
+  /// No description provided for @codesMobileIdMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The Verification Codes bot wants to verify your number through Mobile ID. Only continue if you started this request. You may need to use mobile data from your SIM card.'**
+  String get codesMobileIdMessage;
+
+  /// No description provided for @codesMobileIdConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify number'**
+  String get codesMobileIdConfirm;
+
+  /// No description provided for @codesOpenOfficial.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Verification Codes in MAX'**
+  String get codesOpenOfficial;
+
+  /// No description provided for @codesOfficialUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the MAX app on this device.'**
+  String get codesOfficialUnavailable;
+
+  /// No description provided for @codesVerificationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile ID verification failed. Try using mobile data or open the bot in MAX.'**
+  String get codesVerificationFailed;
+
   /// No description provided for @webAppUnsupportedPlatform.
   ///
   /// In en, this message translates to:

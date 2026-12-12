@@ -17,5 +17,16 @@ class AppLiquidGlass {
   static Color navTint(ColorScheme cs) =>
       cs.surfaceContainerHigh.withValues(alpha: 0.36);
 
-  static Color panelTint(ColorScheme cs) => cs.surface.withValues(alpha: 0.42);
+  static Color surfaceTint(ColorScheme cs, Color tint) {
+    if (cs.brightness != Brightness.dark) return tint;
+    final base = tint.a == 0 ? cs.surfaceContainerHigh : tint;
+    if (base.computeLuminance() > 0.09) {
+      return base.withValues(alpha: base.a.clamp(0.56, 0.88));
+    }
+    return Color.lerp(
+      const Color(0xff282e38),
+      base,
+      0.36,
+    )!.withValues(alpha: 0.68);
+  }
 }

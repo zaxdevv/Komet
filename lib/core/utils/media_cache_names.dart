@@ -28,7 +28,7 @@ String storyVideoCacheName(int ownerId, int storyId) =>
     'story_${ownerId}_$storyId.mp4';
 
 String voiceCacheName({int? audioId, required String messageId}) =>
-    '${audioId ?? messageId}.ogg';
+    '${audioId == null || audioId == 0 ? messageId : audioId}.ogg';
 
 MediaCacheKind mediaCacheKindOf(String name) {
   if (name.startsWith(MediaCache.keptPrefix)) return MediaCacheKind.kept;

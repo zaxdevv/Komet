@@ -139,6 +139,7 @@ class GlossyPill extends StatelessWidget {
   Widget _liquid(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final base = color ?? cs.surfaceContainerHigh;
+    final dark = cs.brightness == Brightness.dark;
     final content = Padding(padding: padding, child: child);
 
     return RepaintBoundary(
@@ -148,11 +149,21 @@ class GlossyPill extends StatelessWidget {
           border: borderSide != null
               ? Border.fromBorderSide(borderSide!)
               : GlossyDecor.rimBorder(base),
-          boxShadow: [GlossyDecor.dropShadow(base, depth)],
+          boxShadow: [
+            if (dark)
+              BoxShadow(
+                color: const Color(0x33000000),
+                offset: Offset(0, depth / 2),
+                blurRadius: depth * 1.5,
+                spreadRadius: -depth / 2,
+              )
+            else
+              GlossyDecor.dropShadow(base, depth),
+          ],
         ),
         child: LiquidGlassSurface(
           borderRadius: borderRadius,
-          tint: Colors.transparent,
+          tint: dark ? base : Colors.transparent,
           child: _inert
               ? content
               : Material(

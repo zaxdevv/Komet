@@ -234,10 +234,17 @@ class AudioAttachment extends MessageAttachment {
     this.localPath,
   }) : super(type: AttachmentType.audio);
 
+  String? get playbackUrl {
+    final url = fileUrl?.trim();
+    if (url != null && url.isNotEmpty) return url;
+    final fallback = baseUrl?.trim();
+    return fallback == null || fallback.isEmpty ? null : fallback;
+  }
+
   // #***! волна то строкой то байтами, сводим к строке
   factory AudioAttachment.fromMap(Map<String, dynamic> map) {
     String? waveStr;
-    final waveRaw = map['wave'];
+    final waveRaw = map['wave'] ?? map['waveform'];
     if (waveRaw is String) {
       waveStr = waveRaw;
     } else if (waveRaw is List) {
@@ -250,9 +257,11 @@ class AudioAttachment extends MessageAttachment {
     return AudioAttachment(
       previewData: decodeAttachPreview(map['previewData']),
       baseUrl: map['baseUrl']?.toString(),
-      fileUrl: map['url']?.toString(),
-      audioId: map['audioId'] as int?,
-      audioToken: map['token']?.toString(),
+      fileUrl: map['url']?.toString().trim().isNotEmpty == true
+          ? map['url'].toString()
+          : map['fileUrl']?.toString(),
+      audioId: int.tryParse(map['audioId']?.toString() ?? ''),
+      audioToken: (map['token'] ?? map['audioToken'])?.toString(),
       duration: map['duration'] as int?,
       size: map['size'] as int?,
       waveform: waveStr,
@@ -264,6 +273,7 @@ class AudioAttachment extends MessageAttachment {
   Map<String, dynamic> toMap() => {
     '_type': 'AUDIO',
     'previewData': previewData,
+    'url': fileUrl,
     'baseUrl': baseUrl,
     'audioId': audioId,
     'audioToken': audioToken,
@@ -679,6 +689,12 @@ class InlineKeyboardButton {
     this.contactId,
     this.payload,
   });
+
+  String? get startParam {
+    if (payload?.trim().isNotEmpty == true) return payload;
+    final parameters = Uri.tryParse(webApp ?? '')?.queryParameters;
+    return parameters?['startapp'] ?? parameters?['startApp'];
+  }
 
   factory InlineKeyboardButton.fromMap(Map<String, dynamic> map) {
     return InlineKeyboardButton(

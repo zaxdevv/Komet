@@ -122,6 +122,7 @@ const String _shim = r'''
   };
   function post(name, data, priv){
     try {
+      if (data && typeof data === 'object') { data = JSON.stringify(data); }
       if (window.__kometWebAppNative) {
         window.__kometWebAppNative.postMessage(JSON.stringify([name, data, priv]));
       } else {
@@ -176,6 +177,8 @@ class WebAppBridge {
     required this.onRestart,
     this.privateChannel = false,
     this.mobileIdVerifier,
+    this.confirmMobileId,
+    this.onMobileIdFailure,
     this.emitter,
     this.originPolicy,
     this.accountId,
@@ -192,6 +195,9 @@ class WebAppBridge {
   final VoidCallback onRestart;
   final bool privateChannel;
   final WebAppMobileIdVerifier? mobileIdVerifier;
+  final Future<bool> Function()? confirmMobileId;
+  final VoidCallback? onMobileIdFailure;
+  bool _verifyingMobileId = false;
   final WebAppEmitter? emitter;
   final WebAppBiometry biometry;
   final String? Function() deviceIdResolver;
@@ -390,11 +396,11 @@ class WebAppBridge {
 
   Future<void> _handleEvent(String method, String? raw, bool private) async {
     if (!await _authorizedRequest()) return;
-    if (accountId != null &&
-        await TokenStorage.getActiveAccountId() != accountId) {
-      return;
-    }
-    if (private && !privateChannel) return;
+    final verifiesNumber =
+        method == 'WebAppVerifyMobileId' &&
+        confirmMobileId != null &&
+        mobileIdVerifier != null;
+    if (private && !privateChannel && !verifiesNumber) return;
     if (_gestureGated.contains(method) && !_hasRecentGesture) return;
 
     Map<String, dynamic> data = const {};
@@ -1007,8 +1013,23 @@ class WebAppBridge {
       _fail(method, requestId, 'not_supported', private: private);
       return;
     }
+    if (_verifyingMobileId) {
+      _fail(method, requestId, 'busy', private: private);
+      return;
+    }
+    _verifyingMobileId = true;
     try {
+      final confirm = confirmMobileId;
+      if (confirm != null && !await confirm()) {
+        _fail(method, requestId, 'cancelled', private: private);
+        return;
+      }
+      if (!await _authorizedRequest()) return;
       final result = await verifier(url);
+      if (!await _authorizedRequest()) return;
+      if (result == null || (result['statusCode'] as int? ?? 0) >= 400) {
+        onMobileIdFailure?.call();
+      }
       if (result == null) {
         _fail(method, requestId, 'request_error', private: private);
         return;
@@ -1021,6 +1042,8 @@ class WebAppBridge {
       }, private: private);
     } catch (_) {
       _fail(method, requestId, 'request_error', private: private);
+    } finally {
+      _verifyingMobileId = false;
     }
   }
 }

@@ -93,9 +93,11 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
   void initState() {
     super.initState();
     _transcriptionText = widget.preloadedText;
+    final url = widget.url;
     _audio = MediaPlayback.instance.acquireVoice(
       cacheName: _cacheName,
-      resolveUrl: () async => widget.url,
+      resolveUrl: () async => url,
+      userAgentProvider: () => api.session?.userAgent(),
       fallbackDuration: Duration(seconds: widget.duration),
     );
     _audio.failure.addListener(_onFailure);

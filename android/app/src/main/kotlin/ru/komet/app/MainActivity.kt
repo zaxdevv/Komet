@@ -28,6 +28,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import android.media.AudioManager
 import android.media.MediaCodecInfo
 import android.net.Uri
 import androidx.media3.common.Effect
@@ -123,6 +124,35 @@ class MainActivity : AudioServiceFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
 
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "ru.komet.app/voice_input",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "supportsUnprocessed" -> {
+                    val manager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                    result.success(
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                            manager.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
+                    )
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "ru.komet.app/verification_codes",
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "openOfficialApp") {
+                result.notImplemented()
+            } else {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://max.ru/verificationcodes_bot"))
+                    .setPackage("ru.oneme.app")
+                result.success(runCatching { startActivity(intent) }.isSuccess)
+            }
+        }
 
         val decoders = ScreenShareDecoders(flutterEngine.renderer)
         screenShareDecoders = decoders

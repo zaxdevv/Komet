@@ -89,16 +89,19 @@ class MediaPlayback {
   VoiceAudioController acquireVoice({
     required String cacheName,
     required Future<String?> Function() resolveUrl,
+    required String? Function() userAgentProvider,
     required Duration fallbackDuration,
   }) {
     final active = voice.value;
     if (active != null && active.cacheName == cacheName) {
+      active.audio.resolveUrl = resolveUrl;
       _retain(_heldVoice, active.audio);
       return active.audio;
     }
     final created = VoiceAudioController(
       cacheName: cacheName,
       resolveUrl: resolveUrl,
+      userAgentProvider: userAgentProvider,
       fallbackDuration: fallbackDuration,
     );
     _retain(_heldVoice, created);

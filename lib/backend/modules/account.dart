@@ -676,7 +676,6 @@ class AccountModule {
       await _api.disconnect();
       logger.d('[${_api.debugTag}] SMS-вход: шаг 9 — веб-сессия закрыта');
 
-      // #***! шаг 10: боевой сокет 26.31.0 + сокетовый токен — финальный вход.
       // Автологин-колбэк сам выполнит login по активному аккаунту.
       await TokenStorage.saveToken(resolvedToken, resolvedAccountId);
       await TokenStorage.setActiveAccount(resolvedAccountId);

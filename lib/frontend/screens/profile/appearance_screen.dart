@@ -241,6 +241,7 @@ class _GlassPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final dark = cs.brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.all(16),
       child: DecoratedBox(
@@ -249,7 +250,14 @@ class _GlassPreview extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [cs.primary, cs.tertiaryContainer, cs.secondary],
+            colors: dark
+                ? [
+                    cs.primaryContainer,
+                    Colors.black,
+                    Colors.black,
+                    cs.tertiaryContainer,
+                  ]
+                : [cs.primary, cs.tertiaryContainer, cs.secondary],
           ),
         ),
         child: Padding(
@@ -259,7 +267,9 @@ class _GlassPreview extends StatelessWidget {
             borderRadius: BorderRadius.circular(32),
             liquidTint: cs.surface.withValues(alpha: 0.6),
             frostTint: cs.surface.withValues(alpha: 0.7),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.38)),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: dark ? 0.09 : 0.38),
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 14),
               child: Row(

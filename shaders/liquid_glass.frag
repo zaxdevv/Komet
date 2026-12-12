@@ -16,6 +16,7 @@ uniform vec4 uTint;
 uniform vec2 uLight;
 uniform float uTintFeather;
 uniform float uRimWidth;
+uniform float uDark;
 
 uniform sampler2D uBackdrop;
 
@@ -88,6 +89,7 @@ void main() {
   refracted /= float(TAPS);
 
   float veil = smoothstep(0.0, 1.0, clamp(-sd / max(uTintFeather, 1.0), 0.0, 1.0));
+  veil = mix(veil, 0.72 + 0.28 * veil, uDark);
   vec3 color = mix(refracted, uTint.rgb, uTint.a * veil);
 
   vec2 light = normalize(uLight + vec2(1e-6));
@@ -99,6 +101,12 @@ void main() {
 
   color += vec3(highlight);
   color = mix(color, color * 0.72, shade);
+  if (uDark > 0.5) {
+    vec2 local = p / max(halfSize, vec2(1.0));
+    float sheen = 1.0 - smoothstep(-1.1, 0.6, local.y + local.x * 0.28);
+    float edge = rim * (0.048 + 0.08 * max(-facing, 0.0));
+    color = mix(color, vec3(0.84, 0.91, 1.0), sheen * 0.044 + edge);
+  }
 
   fragColor = vec4(clamp(color, vec3(0.0), vec3(1.0)), 1.0);
 }

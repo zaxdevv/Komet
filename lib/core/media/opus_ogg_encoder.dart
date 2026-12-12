@@ -61,52 +61,29 @@ class OpusOggEncoder {
   // #***! весь путь, WAV в PCM в пакеты опуса в Ogg
   /// Парсит WAV (16-bit PCM моно 48 кГц) и кодирует его в Ogg/Opus.
   /// Возвращает `null`, если кодек недоступен или WAV не распознан.
-  static Future<Uint8List?> wavToOggOpus(Uint8List wav) async {
+  static Future<({Uint8List bytes, int durationMs})?> wavToOggOpus(
+    Uint8List wav,
+  ) async {
     if (!await ensureAvailable()) return null;
     final pcm = _pcmFromWav(wav);
     if (pcm == null || pcm.isEmpty) return null;
     try {
-      return _encodePcm(pcm);
+      return (
+        bytes: _encodePcm(pcm),
+        durationMs: (pcm.length * 1000 / _sampleRate).round(),
+      );
     } catch (e) {
       logger.w('OpusOggEncoder: ошибка кодирования: $e');
       return null;
     }
   }
 
-  static Future<Uint8List?> encodeRecording(String path) =>
-      Isolate.run(() async => wavToOggOpus(await File(path).readAsBytes()));
+  static Future<({Uint8List bytes, int durationMs})?> encodeRecording(
+    String path,
+  ) => Isolate.run(() async => wavToOggOpus(await File(path).readAsBytes()));
 
   static Uint8List _encodePcm(Int16List pcm) {
-    final encoder = SimpleOpusEncoder(
-      sampleRate: _sampleRate,
-      channels: _channels,
-      application: Application.audio,
-    );
-    final packets = <Uint8List>[];
-    try {
-      for (var off = 0; off < pcm.length; off += _frameSamples) {
-        final end = off + _frameSamples;
-        final Int16List frame;
-        if (end <= pcm.length) {
-          frame = Int16List.sublistView(pcm, off, end);
-        } else {
-          frame = Int16List(_frameSamples)
-            ..setRange(0, pcm.length - off, pcm, off);
-        }
-        packets.add(encoder.encode(input: frame));
-      }
-    } finally {
-      encoder.destroy();
-    }
-    return _buildOgg(packets, totalSamples: pcm.length);
-  }
-
-  // #***! первые две страницы обязательные, OpusHead и OpusTags
-  static Uint8List _buildOgg(
-    List<Uint8List> packets, {
-    required int totalSamples,
-  }) {
-    final out = BytesBuilder();
+    final out = BytesBuilder(copy: false);
     var seq = 0;
 
     out.add(
@@ -126,37 +103,52 @@ class OpusOggEncoder {
       ),
     );
 
-    var pagePackets = <Uint8List>[];
-    var pageSegments = 0;
-    var samples = 0;
-
-    void flush({required bool last}) {
-      final granule = last ? totalSamples + _preSkip : samples + _preSkip;
+    final encoder = BufferedOpusEncoder(
+      sampleRate: _sampleRate,
+      channels: _channels,
+      application: Application.audio,
+      maxInputBufferSizeBytes: _frameSamples * 2,
+    );
+    try {
+      final frame = Int16List.view(encoder.inputBuffer.buffer);
+      encoder.inputBufferIndex = frame.lengthInBytes;
+      final packets = <Uint8List>[];
+      var segments = 0;
+      final end = pcm.length + _preSkip;
+      for (var offset = 0; offset < end; offset += _frameSamples) {
+        final count = (pcm.length - offset).clamp(0, _frameSamples);
+        if (count > 0) frame.setRange(0, count, pcm, offset);
+        if (count < _frameSamples) frame.fillRange(count, _frameSamples, 0);
+        final packet = Uint8List.fromList(encoder.encode());
+        final packetSegments = OggPageWriter.segmentsFor(packet.length);
+        if (packets.length >= _sampleRate ~/ _frameSamples ||
+            segments + packetSegments > OggPageWriter.maxSegmentsPerPage) {
+          out.add(
+            _page(
+              headerType: 0,
+              granulePos: offset,
+              seq: seq++,
+              packets: packets,
+            ),
+          );
+          packets.clear();
+          segments = 0;
+        }
+        packets.add(packet);
+        segments += packetSegments;
+      }
       out.add(
         _page(
-          headerType: last ? 0x04 : 0x00,
-          granulePos: granule,
-          seq: seq++,
-          packets: pagePackets,
+          headerType: OggPageWriter.endOfStream,
+          granulePos: end,
+          seq: seq,
+          packets: packets,
         ),
       );
-      pagePackets = <Uint8List>[];
-      pageSegments = 0;
+      return out.takeBytes();
+    } finally {
+      encoder.destroy();
     }
-
-    for (var i = 0; i < packets.length; i++) {
-      final p = packets[i];
-      final segs = (p.length ~/ 255) + 1;
-      if (pagePackets.isNotEmpty && pageSegments + segs > 255) {
-        flush(last: false);
-      }
-      pagePackets.add(p);
-      pageSegments += segs;
-      samples += _frameSamples;
-    }
-    flush(last: true);
-
-    return out.toBytes();
   }
 
   // #***! заголовок с частотой каналами и preSkip
@@ -210,13 +202,26 @@ class OpusOggEncoder {
     }
     final bd = ByteData.sublistView(bytes);
     var off = 12;
+    var hasFormat = false;
     while (off + 8 <= bytes.length) {
       final id = String.fromCharCodes(bytes, off, off + 4);
       final size = bd.getUint32(off + 4, Endian.little);
       final body = off + 8;
+      if (body + size > bytes.length) return null;
+      if (id == 'fmt ') {
+        if (size < 16 ||
+            bd.getUint16(body, Endian.little) != 1 ||
+            bd.getUint16(body + 2, Endian.little) != _channels ||
+            bd.getUint32(body + 4, Endian.little) != _sampleRate ||
+            bd.getUint16(body + 12, Endian.little) != 2 ||
+            bd.getUint16(body + 14, Endian.little) != 16) {
+          return null;
+        }
+        hasFormat = true;
+      }
       if (id == 'data') {
-        final end = (body + size) <= bytes.length ? body + size : bytes.length;
-        final n = (end - body) ~/ 2;
+        if (!hasFormat || size.isOdd) return null;
+        final n = size ~/ 2;
         if (Endian.host == Endian.little &&
             (bytes.offsetInBytes + body).isEven) {
           return Int16List.sublistView(bytes, body, body + n * 2);

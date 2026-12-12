@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:record/record.dart';
 import 'package:path_provider/path_provider.dart';
@@ -88,6 +89,21 @@ class VoiceRecordController {
     }
   }
 
+  static Future<AndroidAudioSource> _audioSource() async {
+    if (!Platform.isAndroid) return AndroidAudioSource.defaultSource;
+    try {
+      const channel = MethodChannel('ru.komet.app/voice_input');
+      if (await channel.invokeMethod<bool>('supportsUnprocessed') == true) {
+        return AndroidAudioSource.unprocessed;
+      }
+    } on PlatformException {
+      return AndroidAudioSource.voiceRecognition;
+    } on MissingPluginException {
+      return AndroidAudioSource.voiceRecognition;
+    }
+    return AndroidAudioSource.voiceRecognition;
+  }
+
   Future<void> start() async {
     if (_disposed || busy) return;
     _starting = true;
@@ -132,13 +148,19 @@ class VoiceRecordController {
       final path =
           '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.$ext';
       _amps.clear();
+      final device = await _preferredInput(rec);
+      final source = await _audioSource();
       if (_stopRequested || _disposed) return;
       await rec.start(
         RecordConfig(
           encoder: encoder,
           numChannels: 1,
           sampleRate: 48000,
-          device: await _preferredInput(rec),
+          device: device,
+          androidConfig: AndroidRecordConfig(
+            audioSource: source,
+            manageBluetooth: device != null,
+          ),
         ),
         path: path,
       );
@@ -279,13 +301,15 @@ class VoiceRecordController {
     }
 
     var file = File(path);
+    var durationMs = elapsed;
     if (_transcode) {
       final ogg = await _transcodeWavToOgg(file);
       if (ogg == null) {
         _notify((l10n) => l10n.voiceRecordEncodeFailed);
         return;
       }
-      file = ogg;
+      file = ogg.file;
+      durationMs = ogg.durationMs;
     }
     if (_disposed || !isMounted()) {
       try {
@@ -293,7 +317,7 @@ class VoiceRecordController {
       } catch (_) {}
       return;
     }
-    await onRecorded(file, elapsed, amps);
+    await onRecorded(file, durationMs, amps);
   }
 
   void _notify(String Function(AppLocalizations l10n) message) {
@@ -302,14 +326,14 @@ class VoiceRecordController {
     showCustomNotification(context, message(AppLocalizations.of(context)!));
   }
 
-  Future<File?> _transcodeWavToOgg(File wav) async {
+  Future<({File file, int durationMs})?> _transcodeWavToOgg(File wav) async {
     try {
       final ogg = await OpusOggEncoder.encodeRecording(wav.path);
       if (ogg == null) return null;
       final oggPath = '${wav.path.substring(0, wav.path.length - 3)}ogg';
       final out = File(oggPath);
-      await out.writeAsBytes(ogg, flush: true);
-      return out;
+      await out.writeAsBytes(ogg.bytes, flush: true);
+      return (file: out, durationMs: ogg.durationMs);
     } catch (_) {
       return null;
     } finally {

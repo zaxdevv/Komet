@@ -1771,17 +1771,12 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
-  String? _voiceUrl(AudioAttachment? audio) {
-    final url = audio?.fileUrl ?? audio?.baseUrl;
-    return url == null || url.isEmpty ? null : url;
-  }
-
   bool _canSaveVoice(CachedMessage message) =>
-      _voiceUrl(message.audioAttachment) != null;
+      message.audioAttachment?.playbackUrl != null;
 
   Future<void> _saveVoice(CachedMessage message) async {
     final audio = message.audioAttachment;
-    final url = _voiceUrl(audio);
+    final url = audio?.playbackUrl;
     if (audio == null || url == null) return;
     final cacheName = VoiceAudioController.cacheNameFor(
       audioId: audio.audioId,

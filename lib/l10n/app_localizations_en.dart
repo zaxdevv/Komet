@@ -5085,6 +5085,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get webAppScreenCloseConfirm => 'Close the mini app?';
 
   @override
+  String get codesMobileIdTitle => 'Link this device?';
+
+  @override
+  String get codesMobileIdMessage =>
+      'The Verification Codes bot wants to verify your number through Mobile ID. Only continue if you started this request. You may need to use mobile data from your SIM card.';
+
+  @override
+  String get codesMobileIdConfirm => 'Verify number';
+
+  @override
+  String get codesOpenOfficial => 'Open Verification Codes in MAX';
+
+  @override
+  String get codesOfficialUnavailable =>
+      'Could not open the MAX app on this device.';
+
+  @override
+  String get codesVerificationFailed =>
+      'Mobile ID verification failed. Try using mobile data or open the bot in MAX.';
+
+  @override
   String get webAppUnsupportedPlatform =>
       'Mini apps aren\'t available in the Linux version yet';
 

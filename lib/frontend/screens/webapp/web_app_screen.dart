@@ -1,16 +1,21 @@
 import 'dart:collection';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../../../backend/modules/verification_codes.dart';
 import '../../../backend/modules/webapp.dart';
 import '../../../core/storage/spoofing_service.dart';
 import '../../../core/utils/link_opener.dart';
 import '../../../core/utils/logger.dart';
 import '../../../l10n/app_localizations.dart';
-import '../../../main.dart' show api;
+import '../../../main.dart' show api, webAppModule;
 import '../../widgets/confirm_dialog.dart';
+import '../../widgets/custom_notification.dart';
+import '../../widgets/hint_bubble.dart';
 import '../../widgets/connection_status.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/small_spinner.dart';
@@ -73,6 +78,8 @@ class _WebAppScreenState extends State<WebAppScreen> {
   String _userAgent = '';
   double _progress = 0;
   Size _viewport = Size.zero;
+  bool _codes = false;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
@@ -87,60 +94,115 @@ class _WebAppScreenState extends State<WebAppScreen> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     setState(() {
       _loadError = null;
       _launch = null;
+      _progress = 0;
+      _controller = null;
+      _codes = false;
       _bridge?.dispose();
       _bridge = null;
     });
     try {
+      final accountId = await TokenStorage.getActiveAccountId();
+      if (accountId == null) throw StateError('No active account');
+      final launch = await widget.loader();
+      if (!mounted || generation != _loadGeneration) return;
+      final codes =
+          Platform.isAndroid &&
+          !widget.privateChannel &&
+          await VerificationCodes.isLaunch(api, launch, accountId);
       // Тот же UA, что уходит в sessionInit (из handshake-устройства ядра),
       // чтобы веб-аппы видели нативный клиент; фолбэк — браузерный UA спуфа.
       // Для веб-аппов с внешней авторизацией (Госуслуги/ЕСИА) клиентский UA
       // ядра отбраковывается антифродом — там нужен UA настоящего WebView.
-      _userAgent = '';
-      if (widget.preferSystemUserAgent) {
+      var agent = '';
+      if (widget.preferSystemUserAgent || codes) {
         try {
-          _userAgent = await InAppWebViewController.getDefaultUserAgent();
+          agent = await InAppWebViewController.getDefaultUserAgent();
         } catch (_) {}
       }
-      if (_userAgent.isEmpty) {
-        _userAgent =
+      if (agent.isEmpty && !codes) {
+        agent =
             api.session?.userAgent() ??
             await SpoofingService.getWebViewUserAgent() ??
             '';
       }
-      final accountId = await TokenStorage.getActiveAccountId();
-      if (accountId == null) throw StateError('No active account');
-      final launch = await widget.loader();
       if (accountId != await TokenStorage.getActiveAccountId()) {
         throw StateError('Account changed');
       }
-      if (!mounted) return;
-      final bridge = _createBridge(launch, accountId);
+      if (!mounted || generation != _loadGeneration) return;
+      final bridge = _createBridge(launch, accountId, codes: codes);
       setState(() {
+        _codes = codes;
+        _userAgent = agent;
         _launch = launch;
         _bridge = bridge;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() => _loadError = e.toString());
     }
   }
 
-  WebAppBridge _createBridge(WebAppLaunch launch, int? accountId) =>
-      WebAppBridge(
-        botId: launch.botId,
-        accountId: accountId,
-        originPolicy: WebAppOriginPolicy(launch.url),
-        entryPoint: widget.entryPoint,
-        privateChannel: widget.privateChannel,
-        mobileIdVerifier: widget.mobileIdVerifier,
-        contextResolver: () => mounted ? context : null,
-        viewportResolver: () => _viewport,
-        onClose: _closeFromWebApp,
-        onRestart: _restartFromWebApp,
+  Future<bool> _confirmMobileId() {
+    if (!mounted || !_codes) return Future.value(false);
+    final l10n = AppLocalizations.of(context)!;
+    return showConfirmDialog(
+      context,
+      title: l10n.codesMobileIdTitle,
+      message: l10n.codesMobileIdMessage,
+      confirmLabel: l10n.codesMobileIdConfirm,
+    );
+  }
+
+  Future<void> _openOfficialApp(BuildContext anchor) async {
+    const channel = MethodChannel('ru.komet.app/verification_codes');
+    try {
+      if (await channel.invokeMethod<bool>('openOfficialApp') == true) return;
+    } on PlatformException catch (error) {
+      logger.w('MAX launch: ${error.code}');
+    } on MissingPluginException {
+      logger.w('MAX launch unavailable');
+    }
+    if (anchor.mounted) {
+      showHintBubble(
+        anchor,
+        AppLocalizations.of(anchor)!.codesOfficialUnavailable,
       );
+    }
+  }
+
+  WebAppBridge _createBridge(
+    WebAppLaunch launch,
+    int? accountId, {
+    required bool codes,
+  }) => WebAppBridge(
+    botId: launch.botId,
+    accountId: accountId,
+    originPolicy: WebAppOriginPolicy(launch.url),
+    entryPoint: widget.entryPoint,
+    privateChannel: widget.privateChannel,
+    mobileIdVerifier: codes
+        ? VerificationCodes.verify
+        : widget.mobileIdVerifier,
+    confirmMobileId: codes ? _confirmMobileId : null,
+    onMobileIdFailure: codes
+        ? () {
+            if (mounted) {
+              showCustomNotification(
+                context,
+                AppLocalizations.of(context)!.codesVerificationFailed,
+              );
+            }
+          }
+        : null,
+    contextResolver: () => mounted ? context : null,
+    viewportResolver: () => _viewport,
+    onClose: _closeFromWebApp,
+    onRestart: _restartFromWebApp,
+  );
 
   void _closeFromWebApp() {
     if (!mounted) return;
@@ -194,25 +256,53 @@ class _WebAppScreenState extends State<WebAppScreen> {
     InAppWebViewController controller,
     NavigationAction action,
   ) async {
+    if (!identical(controller, _controller)) {
+      return NavigationActionPolicy.CANCEL;
+    }
     final uri = action.request.url;
-    final callback = widget.onExternalCallback;
+    final current = _bridge;
+    final codes = _codes;
+    final callback = codes
+        ? webAppModule.handleExternalCallback
+        : widget.onExternalCallback;
     if (callback != null && uri?.queryParameters['externalCallback'] == '1') {
       try {
+        if (codes) {
+          final source = await controller.getUrl();
+          if (action.isForMainFrame != true ||
+              source == null ||
+              current?.originPolicy?.accepts(Uri.parse(source.toString())) !=
+                  true ||
+              !VerificationCodes.trustedOrigin(Uri.parse(uri.toString()))) {
+            return NavigationActionPolicy.CANCEL;
+          }
+        }
         final accountId = await TokenStorage.getActiveAccountId();
-        if (accountId == null || accountId != _bridge?.accountId) {
+        if (!mounted || !identical(current, _bridge)) {
+          return NavigationActionPolicy.CANCEL;
+        }
+        if (accountId == null || accountId != current?.accountId) {
           throw StateError('Account changed');
         }
         final launch = await callback(uri.toString());
         if (accountId != await TokenStorage.getActiveAccountId()) {
           throw StateError('Account changed');
         }
-        if (!mounted) return NavigationActionPolicy.CANCEL;
+        if (!mounted || !identical(current, _bridge)) {
+          return NavigationActionPolicy.CANCEL;
+        }
+        if (codes &&
+            (launch.botId != current?.botId ||
+                !VerificationCodes.trustedOrigin(Uri.parse(launch.url)))) {
+          throw WebAppUnavailable(
+            AppLocalizations.of(context)!.codesVerificationFailed,
+          );
+        }
         if (widget.closeAfterExternalCallback) {
           Navigator.of(context).pop(launch);
           return NavigationActionPolicy.CANCEL;
         }
-        if (!mounted) return NavigationActionPolicy.CANCEL;
-        final bridge = _createBridge(launch, accountId);
+        final bridge = _createBridge(launch, accountId, codes: codes);
         setState(() {
           _bridge?.dispose();
           _launch = launch;
@@ -220,7 +310,9 @@ class _WebAppScreenState extends State<WebAppScreen> {
           _loadError = null;
         });
       } catch (e) {
-        if (mounted) setState(() => _loadError = e.toString());
+        if (mounted && identical(current, _bridge)) {
+          setState(() => _loadError = e.toString());
+        }
       }
       return NavigationActionPolicy.CANCEL;
     }
@@ -275,9 +367,17 @@ class _WebAppScreenState extends State<WebAppScreen> {
             onPressed: _closeByUser,
           ),
           actions: [
+            if (_codes)
+              Builder(
+                builder: (anchor) => IconButton(
+                  tooltip: AppLocalizations.of(anchor)!.codesOpenOfficial,
+                  icon: const Icon(Symbols.open_in_new),
+                  onPressed: () => _openOfficialApp(anchor),
+                ),
+              ),
             IconButton(
               icon: const Icon(Symbols.refresh),
-              onPressed: _launch == null ? null : () => _controller?.reload(),
+              onPressed: _launch == null ? null : _load,
             ),
           ],
           bottom: _progress > 0 && _progress < 1
@@ -343,6 +443,7 @@ class _WebAppScreenState extends State<WebAppScreen> {
         userAgent: _userAgent,
       ),
       onWebViewCreated: (controller) async {
+        if (!mounted || !identical(bridge, _bridge)) return;
         _controller = controller;
         try {
           await bridge.attach(controller);
@@ -354,7 +455,9 @@ class _WebAppScreenState extends State<WebAppScreen> {
           );
         } catch (error) {
           bridge.dispose();
-          if (mounted) setState(() => _loadError = error.toString());
+          if (mounted && identical(bridge, _bridge)) {
+            setState(() => _loadError = error.toString());
+          }
         }
       },
       onPermissionRequest: (controller, request) =>
@@ -368,21 +471,22 @@ class _WebAppScreenState extends State<WebAppScreen> {
       },
       onConsoleMessage: widget.onConsoleMessage,
       onLoadStart: (controller, url) {
+        if (!mounted || !identical(bridge, _bridge)) return;
         bridge.documentStarted(url == null ? null : Uri.parse(url.toString()));
         widget.onLoadStart?.call(controller, url);
       },
       shouldOverrideUrlLoading: _handleNavigation,
       onProgressChanged: (controller, progress) {
-        if (!mounted) return;
+        if (!mounted || !identical(bridge, _bridge)) return;
         setState(() => _progress = progress / 100);
       },
       onReceivedError: (controller, request, error) {
+        if (!mounted || !identical(bridge, _bridge)) return;
         final host = request.url.host;
         logger.w(
           'WebView ${widget.title}: ${error.type} ${error.description} '
           '($host${request.isForMainFrame ?? false ? ', главный фрейм' : ''})',
         );
-        if (!mounted) return;
         if (request.isForMainFrame ?? false) {
           setState(() => _loadError = error.description);
         }

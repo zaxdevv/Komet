@@ -58,7 +58,14 @@ class GlassSurface extends StatelessWidget {
     final glass = liquid && LiquidGlass.isSupported;
     final decorated = DecoratedBox(
       decoration: BoxDecoration(
-        color: glass ? null : frostTint,
+        color: glass
+            ? null
+            : liquid
+            ? AppLiquidGlass.surfaceTint(
+                Theme.of(context).colorScheme,
+                frostTint,
+              )
+            : frostTint,
         border: border,
       ),
       child: child,
@@ -112,17 +119,20 @@ class LiquidGlassSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!LiquidGlass.isSupported) return child;
+    final cs = Theme.of(context).colorScheme;
+    final dark = cs.brightness == Brightness.dark;
     return _LiquidGlassBackdrop(
       borderRadius: borderRadius,
-      tint: tint,
+      dark: dark,
+      tint: AppLiquidGlass.surfaceTint(cs, tint),
       blurSigma: blurSigma,
       spread: spread,
-      refraction: refraction,
-      chroma: chroma,
-      specular: specular,
+      refraction: dark ? refraction * 0.55 : refraction,
+      chroma: dark ? 0 : chroma,
+      specular: dark ? specular * 0.48 : specular,
       light: light,
-      tintFeather: tintFeather,
-      rimWidth: rimWidth,
+      tintFeather: dark ? tintFeather * 0.5 : tintFeather,
+      rimWidth: dark ? rimWidth * 0.48 : rimWidth,
       devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
       child: child,
     );
@@ -130,6 +140,7 @@ class LiquidGlassSurface extends StatelessWidget {
 }
 
 class _LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
+  final bool dark;
   final BorderRadius borderRadius;
   final Color tint;
   final double blurSigma;
@@ -143,6 +154,7 @@ class _LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
   final double devicePixelRatio;
 
   const _LiquidGlassBackdrop({
+    required this.dark,
     required this.borderRadius,
     required this.tint,
     required this.blurSigma,
@@ -160,6 +172,7 @@ class _LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
   @override
   _RenderLiquidGlass createRenderObject(BuildContext context) {
     return _RenderLiquidGlass(
+      dark: dark,
       borderRadius: borderRadius,
       tint: tint,
       blurSigma: blurSigma,
@@ -180,6 +193,7 @@ class _LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
     _RenderLiquidGlass renderObject,
   ) {
     renderObject
+      ..dark = dark
       ..borderRadius = borderRadius
       ..tint = tint
       ..blurSigma = blurSigma
@@ -196,6 +210,7 @@ class _LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
 
 class _RenderLiquidGlass extends RenderProxyBox {
   _RenderLiquidGlass({
+    required bool dark,
     required BorderRadius borderRadius,
     required Color tint,
     required double blurSigma,
@@ -207,7 +222,8 @@ class _RenderLiquidGlass extends RenderProxyBox {
     required double tintFeather,
     required double rimWidth,
     required double devicePixelRatio,
-  }) : _borderRadius = borderRadius,
+  }) : _dark = dark,
+       _borderRadius = borderRadius,
        _tint = tint,
        _blurSigma = blurSigma,
        _spread = spread,
@@ -228,6 +244,13 @@ class _RenderLiquidGlass extends RenderProxyBox {
       LayerHandle<BackdropFilterLayer>();
 
   ui.FragmentShader? _shader;
+
+  bool _dark;
+  set dark(bool value) {
+    if (_dark == value) return;
+    _dark = value;
+    markNeedsPaint();
+  }
 
   BorderRadius _borderRadius;
   set borderRadius(BorderRadius value) {
@@ -350,7 +373,8 @@ class _RenderLiquidGlass extends RenderProxyBox {
       ..setFloat(15, _light.dx)
       ..setFloat(16, _light.dy)
       ..setFloat(17, _tintFeather * dpr)
-      ..setFloat(18, _rimWidth * dpr);
+      ..setFloat(18, _rimWidth * dpr)
+      ..setFloat(19, _dark ? 1 : 0);
 
     return ui.ImageFilter.shader(shader);
   }

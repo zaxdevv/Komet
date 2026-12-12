@@ -11,6 +11,7 @@ import '../utils/download_progress.dart';
 import '../utils/logger.dart';
 import '../utils/media_cache.dart';
 import 'opus_ogg_index.dart';
+import 'video_request_headers.dart';
 import 'voice_playback_session.dart';
 import '../utils/media_cache_names.dart';
 
@@ -50,13 +51,15 @@ class VoiceAudioController {
   VoiceAudioController({
     required this.cacheName,
     required this.resolveUrl,
+    this.userAgentProvider,
     required Duration fallbackDuration,
   }) : duration = ValueNotifier(
          fallbackDuration.inMicroseconds / Duration.microsecondsPerSecond,
        );
 
   final String cacheName;
-  final Future<String?> Function() resolveUrl;
+  Future<String?> Function() resolveUrl;
+  final String? Function()? userAgentProvider;
 
   // #***! один ключ кэша у пузыря, сохранения и вкладки голосовых
   static String cacheNameFor({int? audioId, required String messageId}) =>
@@ -112,11 +115,13 @@ class VoiceAudioController {
   // #***! запуск с текущей позиции
   Future<void> play() async {
     if (_disposed) return;
-    if (!await _ensureLoaded()) {
-      if (!_disposed) failure.value = VoiceAudioFailure.download;
+    final generation = ++_startGeneration;
+    final loaded = await _ensureLoaded();
+    if (_disposed || generation != _startGeneration) return;
+    if (!loaded) {
+      failure.value = VoiceAudioFailure.download;
       return;
     }
-    if (_disposed) return;
 
     if (_active != this) {
       _active?.pause();
@@ -225,7 +230,15 @@ class VoiceAudioController {
 
   // #***! качаем один раз, повторные нажатия ждут ту же загрузку
   Future<bool> _ensureLoaded() async {
-    if (_file != null) return true;
+    final previous = _file;
+    if (previous != null) {
+      if (await previous.exists()) return !_disposed;
+      if (_disposed) return false;
+      _file = null;
+      _index = null;
+      _disposePlayer();
+    }
+    if (_disposed) return false;
     final running = _loading;
     if (running != null) {
       await running;
@@ -253,6 +266,10 @@ class VoiceAudioController {
             file = await MediaCache.getOrDownload(
               cacheName,
               url,
+              headers: videoRequestHeaders(
+                Uri.parse(url),
+                sessionUserAgent: userAgentProvider?.call(),
+              ),
               onProgress: (value) =>
                   MediaDownloadProgress.set(cacheName, value),
             );
@@ -262,11 +279,12 @@ class VoiceAudioController {
         }
       }
       if (_disposed) return;
-      if (file == null) return;
-      _file = file;
+      file ??= await MediaCache.existing(cacheName);
+      if (file == null || _disposed) return;
       await _buildIndex(file);
+      if (!_disposed) _file = file;
     } catch (e) {
-      logger.w('VoiceAudioController._load($cacheName): $e');
+      logger.w('VoiceAudioController._load($cacheName): ${e.runtimeType}');
     }
   }
 

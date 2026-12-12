@@ -328,7 +328,7 @@ Future<void> _downloadAttachment(
   }
 
   if (att is AudioAttachment) {
-    final url = att.fileUrl ?? att.baseUrl ?? '';
+    final url = att.playbackUrl ?? '';
     if (url.isEmpty) return;
     final cacheName = VoiceAudioController.cacheNameFor(
       audioId: att.audioId,
@@ -1223,7 +1223,8 @@ class _ProfileVoiceTileState extends State<_ProfileVoiceTile> {
         audioId: _audio.audioId,
         messageId: widget.item.messageId,
       ),
-      resolveUrl: () async => _audio.fileUrl ?? _audio.baseUrl ?? '',
+      resolveUrl: () async => _audio.playbackUrl,
+      userAgentProvider: () => api.session?.userAgent(),
       fallbackDuration: Duration(milliseconds: _audio.duration ?? 0),
     );
     _player.failure.addListener(_onFailure);

@@ -34,6 +34,7 @@ class MediaCache {
 
   static Directory? _dir;
   static final Map<String, Future<File?>> _inFlight = {};
+  static final Map<String, Future<File?>> _recordings = {};
   static final Set<String> _present = {};
   static final Map<String, ValueNotifier<bool>> _presence = {};
 
@@ -43,6 +44,7 @@ class MediaCache {
     _mutations = Future.value();
     _dir = null;
     _inFlight.clear();
+    _recordings.clear();
     _present.clear();
     for (final notifier in _presence.values) {
       notifier.dispose();
@@ -77,8 +79,16 @@ class MediaCache {
     return _storeLocal(keptName(name), source, pinned: true, url: url);
   }
 
-  static Future<File?> storeRecording(String name, File source) =>
-      _storeLocal(name, source, pinned: false);
+  static Future<File?> storeRecording(String name, File source) async {
+    final key = _sanitize(name);
+    final write = _storeLocal(key, source, pinned: false);
+    _recordings[key] = write;
+    try {
+      return await write;
+    } finally {
+      if (identical(_recordings[key], write)) _recordings.remove(key);
+    }
+  }
 
   static Future<File?> _storeLocal(
     String name,
@@ -86,8 +96,10 @@ class MediaCache {
     required bool pinned,
     String? url,
   }) async {
-    final ready = await existing(name);
-    if (ready != null) return ready;
+    if (pinned) {
+      final ready = await existing(name);
+      if (ready != null) return ready;
+    }
     if (source != null) {
       try {
         final generation = _generation;
@@ -164,6 +176,11 @@ class MediaCache {
   /// При попадании обновляет mtime файла — это делает вытеснение LRU
   /// (часто используемые файлы переживают очистку).
   static Future<File?> existing(String name) async {
+    final recording = _recordings[_sanitize(name)];
+    if (recording != null) {
+      final saved = await recording;
+      if (saved != null) return saved;
+    }
     final file = await fileFor(name);
     if (await file.exists() && await file.length() > 0) {
       try {
@@ -284,6 +301,7 @@ class MediaCache {
             (pinned && !await _pinnedFits(name, received))) {
           return null;
         }
+        if (await file.exists() && await file.length() > 0) return file;
         await part.rename(file.path);
         _markPresent(name, true);
         if (!pinned) {

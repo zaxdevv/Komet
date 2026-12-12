@@ -5125,6 +5125,27 @@ class AppLocalizationsRu extends AppLocalizations {
   String get webAppScreenCloseConfirm => 'Закрыть мини-приложение?';
 
   @override
+  String get codesMobileIdTitle => 'Привязать это устройство?';
+
+  @override
+  String get codesMobileIdMessage =>
+      'Бот «Коды подтверждения» запросил проверку номера через Mobile ID. Продолжайте, только если сами начали привязку. Для проверки может понадобиться мобильный интернет вашей SIM-карты.';
+
+  @override
+  String get codesMobileIdConfirm => 'Проверить номер';
+
+  @override
+  String get codesOpenOfficial => 'Открыть «Коды подтверждения» в MAX';
+
+  @override
+  String get codesOfficialUnavailable =>
+      'Не удалось открыть приложение MAX на этом устройстве.';
+
+  @override
+  String get codesVerificationFailed =>
+      'Проверка Mobile ID не прошла. Попробуйте через мобильный интернет или откройте бота в MAX.';
+
+  @override
   String get webAppUnsupportedPlatform =>
       'Мини-приложения пока недоступны в версии для Linux';
 

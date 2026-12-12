@@ -5,9 +5,36 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:komet/core/cache/cache_janitor.dart';
 import 'package:komet/core/config/app_cache_limit.dart';
+import 'package:komet/core/media/voice_audio_controller.dart';
 import 'package:komet/core/utils/media_cache.dart';
+import 'package:komet/core/utils/media_cache_names.dart';
+import 'package:komet/models/attachment.dart';
 
 void main() {
+  test(
+    'audio links survive persistence and invalid ids do not share files',
+    () {
+      final audio = AudioAttachment.fromMap({
+        'audioId': '12',
+        'fileUrl': 'https://media.example/voice',
+        'token': 'sample',
+        'wave': [4, 6, 8],
+      });
+      final cached = AudioAttachment.fromMap(audio.toMap());
+      expect(cached.playbackUrl, 'https://media.example/voice');
+      expect(cached.audioId, 12);
+      expect(cached.audioToken, audio.audioToken);
+      expect(cached.waveform, audio.waveform);
+      expect(
+        const AudioAttachment(
+          fileUrl: ' ',
+          baseUrl: 'https://media.example/file',
+        ).playbackUrl,
+        'https://media.example/file',
+      );
+      expect(voiceCacheName(audioId: 0, messageId: '37'), '37.ogg');
+    },
+  );
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temp;
   late HttpServer server;
@@ -45,6 +72,36 @@ void main() {
     AppCacheLimit.current.value = AppCacheLimit.defaultValue;
     await temp.delete(recursive: true);
   });
+  test(
+    'immediate playback waits for local storage instead of the CDN',
+    () async {
+      final source = await File('${temp.path}/note').writeAsBytes([1, 2, 3]);
+      final write = MediaCache.storeRecording('84.ogg', source);
+      final ready = await MediaCache.existing('84.ogg');
+      expect(await ready!.readAsBytes(), [1, 2, 3]);
+      expect(ready.path, (await write)!.path);
+    },
+  );
+  test('a cancelled play request cannot show a late download error', () async {
+    final started = Completer<void>();
+    final resolved = Completer<String?>();
+    final audio = VoiceAudioController(
+      cacheName: '56.ogg',
+      fallbackDuration: const Duration(seconds: 1),
+      resolveUrl: () {
+        started.complete();
+        return resolved.future;
+      },
+    );
+    addTearDown(audio.dispose);
+    final job = audio.play();
+    await started.future;
+    audio.pause();
+    resolved.complete(null);
+    await job;
+    expect(audio.failure.value, VoiceAudioFailure.none);
+    expect(audio.playing.value, isFalse);
+  });
   test('sent recording survives source cleanup and respects quota', () async {
     final source = File('${temp.path}/note');
     await source.writeAsBytes([1, 2, 3]);
@@ -71,6 +128,20 @@ void main() {
       expect(await MediaCache.existing('oversize'), isNull);
     },
   );
+  test('a late download cannot overwrite the recording just sent', () async {
+    slowStarted = Completer<void>();
+    releaseSlow = Completer<void>();
+    final job = MediaCache.getOrDownload(
+      '34.ogg',
+      'http://127.0.0.1:${server.port}/slow',
+    );
+    await slowStarted!.future;
+    final source = await File('${temp.path}/note').writeAsBytes([1, 2, 3]);
+    await MediaCache.storeRecording('34.ogg', source);
+    releaseSlow!.complete();
+    expect(await (await job)!.readAsBytes(), [1, 2, 3]);
+  });
+
   test('cache clear prevents a pending download from reappearing', () async {
     slowStarted = Completer<void>();
     releaseSlow = Completer<void>();

@@ -1953,10 +1953,6 @@ class MessageBubble extends StatelessWidget {
     final deeplink = button.webApp != null
         ? Uri.tryParse(button.webApp!)
         : null;
-    final startParam =
-        button.payload ??
-        deeplink?.queryParameters['startapp'] ??
-        deeplink?.queryParameters['startApp'];
     final chatId =
         int.tryParse(deeplink?.queryParameters['chat_id'] ?? '') ??
         message.chatId;
@@ -1970,12 +1966,6 @@ class MessageBubble extends StatelessWidget {
       return;
     }
 
-    if (kDebugMode) {
-      debugPrint(
-        '[inline-kb] OPEN_APP botId=$botId chatId=$chatId startParam=$startParam',
-      );
-    }
-
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => WebAppScreen(
@@ -1983,7 +1973,7 @@ class MessageBubble extends StatelessWidget {
           entryPoint: WebAppEntryPoint.inlineButton,
           loader: () => webAppModule.fetchLaunch(
             botId,
-            startParam: startParam,
+            startParam: button.startParam,
             chatId: chatId,
           ),
         ),
@@ -2787,12 +2777,14 @@ class MessageBubble extends StatelessWidget {
 
   Widget _buildVoiceAttachment(BubbleContext ctx, AudioAttachment? audio) {
     var duration = ((audio?.duration ?? 0) / 1000).round();
-    var url = audio?.fileUrl ?? audio?.baseUrl ?? '';
+    var url = audio?.playbackUrl ?? '';
 
-    if (duration == 0 && url.isEmpty) {
+    if (url.isEmpty) {
       final payload = message.payload;
       final voice = payload?['voice'] as Map<String, dynamic>?;
-      duration = ((voice?['duration'] as int? ?? 0) / 1000).round();
+      if (duration == 0) {
+        duration = ((voice?['duration'] as int? ?? 0) / 1000).round();
+      }
       url = voice?['url']?.toString() ?? '';
     }
 
