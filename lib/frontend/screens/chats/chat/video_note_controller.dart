@@ -56,6 +56,7 @@ class VideoNoteController {
   bool _cancelled = false;
   bool _stopRequested = false;
   bool _starting = false;
+  bool _pendingLock = false;
   bool _stopping = false;
   bool _disposed = false;
 
@@ -195,11 +196,13 @@ class VideoNoteController {
   Future<void> start() async {
     if (_disposed || busy) return;
     _starting = true;
+    _pendingLock = false;
     _cancelled = false;
     try {
       await _start();
     } finally {
       _starting = false;
+      _pendingLock = false;
     }
   }
 
@@ -222,7 +225,7 @@ class VideoNoteController {
       _elapsedMs.value = 0;
       _cancelDrag.value = 0;
       _lockDrag.value = 0;
-      _locked.value = false;
+      _locked.value = _pendingLock;
       _isRecording.value = true;
       FocusManager.instance.primaryFocus?.unfocus();
       Haptics.send();
@@ -277,7 +280,15 @@ class VideoNoteController {
   }
 
   void handleDrag(Offset offsetFromOrigin) {
-    if (!_isRecording.value || _locked.value) return;
+    if (_disposed || _stopping || _locked.value) return;
+    if (!_isRecording.value) {
+      if (_starting &&
+          !_stopRequested &&
+          offsetFromOrigin.dy <= -_lockThreshold) {
+        _pendingLock = true;
+      }
+      return;
+    }
 
     final lock = (-offsetFromOrigin.dy / _lockThreshold).clamp(0.0, 1.0);
     _lockDrag.value = lock;
@@ -300,7 +311,7 @@ class VideoNoteController {
   }
 
   void handleEnd() {
-    if (_locked.value) return;
+    if (_disposed || _locked.value || _pendingLock) return;
     stop(cancel: false);
   }
 

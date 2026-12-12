@@ -384,7 +384,18 @@ class ComposerInputBar extends StatelessWidget {
                                         milliseconds: 180,
                                       ),
                                       curve: Curves.easeOut,
-                                      child: _recordingIndicator(cs, video),
+                                      child: ValueListenableBuilder<bool>(
+                                        valueListenable: video
+                                            ? note.locked
+                                            : voiceRec.locked,
+                                        builder: (context, locked, _) =>
+                                            _recordingIndicator(
+                                              context,
+                                              cs,
+                                              video,
+                                              locked,
+                                            ),
+                                      ),
                                     ),
                                   ),
                                 );
@@ -450,12 +461,23 @@ class ComposerInputBar extends StatelessWidget {
                                                   noteRecording;
                                               final locked = noteRecording
                                                   ? note.locked.value
-                                                  : voiceLocked;
+                                                  : voiceRecording &&
+                                                        voiceLocked;
+                                              if (locked) {
+                                                return LockedRecordingSend(
+                                                  size: _controlSize,
+                                                  onSend: () => noteRecording
+                                                      ? note.stop(cancel: false)
+                                                      : voiceRec.stop(
+                                                          cancel: false,
+                                                        ),
+                                                );
+                                              }
                                               final sendMode =
-                                                  hasText ||
-                                                  hasForward ||
-                                                  locked ||
-                                                  forceSend;
+                                                  !recording &&
+                                                  (hasText ||
+                                                      hasForward ||
+                                                      forceSend);
                                               final pill = _actionSurface(
                                                 color: _flat
                                                     ? Colors.transparent
@@ -464,22 +486,12 @@ class ComposerInputBar extends StatelessWidget {
                                                     : _frost
                                                     ? AppFrost.glassTint(cs)
                                                     : cs.surfaceContainerHighest,
-                                                onTap:
-                                                    (hasText ||
-                                                        hasForward ||
-                                                        forceSend)
+                                                onTap: sendMode
                                                     ? onSendText
-                                                    : locked
-                                                    ? () => noteRecording
-                                                          ? note.stop(
-                                                              cancel: false,
-                                                            )
-                                                          : voiceRec.stop(
-                                                              cancel: false,
-                                                            )
                                                     : null,
                                                 onLongPress:
-                                                    (hasText &&
+                                                    (!recording &&
+                                                        hasText &&
                                                         !forceSend &&
                                                         !hasForward)
                                                     ? onScheduleMessage
@@ -512,11 +524,9 @@ class ComposerInputBar extends StatelessWidget {
                                                   _recordingButtonVisual(
                                                     pill: pill,
                                                     cs: cs,
-                                                    active:
-                                                        recording && !locked,
+                                                    active: recording,
                                                   );
-                                              final voiceEnabled =
-                                                  !sendMode && !forceSend;
+                                              final voiceEnabled = !sendMode;
                                               return GestureDetector(
                                                 onTap: voiceEnabled
                                                     ? () {
@@ -1058,7 +1068,12 @@ class ComposerInputBar extends StatelessWidget {
     );
   }
 
-  Widget _recordingIndicator(ColorScheme cs, bool video) {
+  Widget _recordingIndicator(
+    BuildContext context,
+    ColorScheme cs,
+    bool video,
+    bool locked,
+  ) {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: _fieldSideInset),
       child: Row(
@@ -1095,6 +1110,11 @@ class ComposerInputBar extends StatelessWidget {
               valueListenable: video ? note.cancelDrag : voiceRec.cancelDrag,
               builder: (context, drag, _) {
                 final l10n = AppLocalizations.of(context)!;
+                if (video && locked) {
+                  return Center(
+                    child: Icon(Symbols.lock, color: cs.primary, size: 20),
+                  );
+                }
                 if (video) {
                   return Opacity(
                     opacity: (0.55 + drag * 0.45).clamp(0.0, 1.0),
@@ -1149,29 +1169,46 @@ class ComposerInputBar extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          ValueListenableBuilder<bool>(
-            valueListenable: video ? note.locked : voiceRec.locked,
-            builder: (context, locked, _) => locked
-                ? GestureDetector(
-                    onTap: () => video
-                        ? note.stop(cancel: true)
-                        : voiceRec.stop(cancel: true),
-                    behavior: HitTestBehavior.opaque,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Icon(Symbols.delete, size: 22, color: cs.error),
-                    ),
-                  )
-                : video
-                ? const SizedBox.shrink()
-                : Text(
-                    AppLocalizations.of(
-                      context,
-                    )!.composerInputSwipeToCancelHint,
-                    style: TextStyle(color: cs.mutedText, fontSize: 11),
-                  ),
-          ),
+          if (locked)
+            IconButton(
+              onPressed: () =>
+                  video ? note.stop(cancel: true) : voiceRec.stop(cancel: true),
+              icon: Icon(Symbols.delete, size: 22, color: cs.error),
+            )
+          else if (!video)
+            Text(
+              AppLocalizations.of(context)!.composerInputSwipeToCancelHint,
+              style: TextStyle(color: cs.mutedText, fontSize: 11),
+            ),
         ],
+      ),
+    );
+  }
+}
+
+class LockedRecordingSend extends StatelessWidget {
+  const LockedRecordingSend({
+    super.key,
+    required this.size,
+    required this.onSend,
+  });
+
+  final double size;
+  final VoidCallback onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return SizedBox.square(
+      dimension: size,
+      child: IconButton.filled(
+        tooltip: AppLocalizations.of(context)!.pasteAttachSend,
+        style: IconButton.styleFrom(
+          backgroundColor: cs.primary,
+          foregroundColor: cs.onPrimary,
+        ),
+        onPressed: onSend,
+        icon: const Icon(Icons.send_rounded),
       ),
     );
   }

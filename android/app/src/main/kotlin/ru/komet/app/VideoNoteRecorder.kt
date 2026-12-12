@@ -267,7 +267,7 @@ class VideoNoteRecorder(
         }
         run {
             GLES20.glViewport(0, 0, edge, edge)
-            prog.draw(oesTexId, stMatrix, camSize, lensFacing, true)
+            prog.draw(oesTexId, stMatrix, camSize)
             w.swap()
         }
         if (frameCount == 0) {
@@ -282,7 +282,7 @@ class VideoNoteRecorder(
             recordWindow?.let { w ->
                 w.makeCurrent()
                 GLES20.glViewport(0, 0, edge, edge)
-                prog.draw(oesTexId, stMatrix, camSize, lensFacing, true)
+                prog.draw(oesTexId, stMatrix, camSize)
                 w.setPresentationTime(System.nanoTime())
                 w.swap()
             }
@@ -743,9 +743,7 @@ private class OesProgram {
     private val uTexture: Int
     private val quad: FloatBuffer
     private val tex: FloatBuffer
-    private val mirrorM = FloatArray(16)
     private val cropM = FloatArray(16)
-    private val stMirrorM = FloatArray(16)
     private val fullM = FloatArray(16)
 
     init {
@@ -786,15 +784,7 @@ private class OesProgram {
         texId: Int,
         st: FloatArray,
         camSize: Size,
-        lensFacing: Int,
-        mirror: Boolean,
     ) {
-        Matrix.setIdentityM(mirrorM, 0)
-        if (mirror && lensFacing == CameraCharacteristics.LENS_FACING_FRONT) {
-            Matrix.translateM(mirrorM, 0, 0.5f, 0.5f, 0f)
-            Matrix.scaleM(mirrorM, 0, -1f, 1f, 1f)
-            Matrix.translateM(mirrorM, 0, -0.5f, -0.5f, 0f)
-        }
         val w = camSize.width.toFloat()
         val h = camSize.height.toFloat()
         Matrix.setIdentityM(cropM, 0)
@@ -805,8 +795,7 @@ private class OesProgram {
             Matrix.scaleM(cropM, 0, 1f, w / h, 1f)
         }
         Matrix.translateM(cropM, 0, -0.5f, -0.5f, 0f)
-        Matrix.multiplyMM(stMirrorM, 0, st, 0, mirrorM, 0)
-        Matrix.multiplyMM(fullM, 0, cropM, 0, stMirrorM, 0)
+        Matrix.multiplyMM(fullM, 0, cropM, 0, st, 0)
 
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
